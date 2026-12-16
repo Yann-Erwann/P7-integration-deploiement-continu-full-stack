@@ -1,0 +1,30 @@
+name: microcrm
+
+services:
+  back:
+    build:
+      context: .
+      target: back
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/persons"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  front:
+    build:
+      context: .
+      target: front
+    depends_on:
+      back:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4200:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
