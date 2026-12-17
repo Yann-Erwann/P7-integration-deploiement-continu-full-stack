@@ -327,6 +327,8 @@ jobs:
   publish:
     name: Livraison GHCR
     needs: [sonar, compose]
+    outputs:
+      attempt: ${{ github.run_attempt }}
     if: *publish-main
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -382,3 +384,18 @@ jobs:
             SHA256SUMS
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    needs: [compose, sonar, publish]
+    if: >-
+      !cancelled() && !failure() &&
+      github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
+      github.event_name == 'push' && !github.event.deleted && github.actor != 'dependabot[bot]' &&
+      needs.compose.result == 'success' &&
+      ((github.ref == 'refs/heads/rc' && (needs.sonar.result == 'success' || vars.SONAR_ALL_BRANCHES != 'true')) ||
+       (github.ref == 'refs/heads/main' && needs.publish.result == 'success'))
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      delivery-attempt: ${{ needs.publish.outputs.attempt }}

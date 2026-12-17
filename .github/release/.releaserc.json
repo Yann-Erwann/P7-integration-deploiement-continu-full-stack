@@ -1,5 +1,8 @@
 {
-  "branches": ["main"],
+  "branches": [
+    "main",
+    { "name": "rc", "prerelease": true, "channel": false }
+  ],
   "tagFormat": "v${version}",
   "plugins": [
     ["@semantic-release/commit-analyzer", {
@@ -12,12 +15,7 @@
       "successCommentCondition": false,
       "failCommentCondition": false,
       "releasedLabels": false,
-      "assets": [
-        "microcrm-back.jar",
-        "microcrm-front.zip",
-        "images.env",
-        "SHA256SUMS"
-      ]
+      "assets": ["dist/{microcrm-back.jar,microcrm-front.zip,images.env,SHA256SUMS}"]
     }]
   ]
 }

@@ -154,29 +154,33 @@ Rejouer le parcours navigateur. Pour revenir à la version précédente, utilise
 
 ## Release GitHub sur tag
 
-Le [workflow de release](workflows/release.yml) versionne ensemble le JAR et le site Angular. Le numéro identifie la livraison de MicroCRM. Les versions de développement de [Spring Boot](../back/build.gradle) et du [client](../front/package.json) restent inchangées.
+La [CI](workflows/ci.yml) appelle [release.yml](workflows/release.yml) dans la même exécution GitHub Actions. Le job hérite de la branche et du SHA du push. Seuls les push sur `rc` et `main` du dépôt Orion sont éligibles, hors suppressions de branches et Dependabot. Les PR, le contrôle du lundi et les exécutions manuelles ne publient rien.
 
-### Choisir une version
+### De la candidate à la stable
 
-L’équipe sélectionne une révision livrée de `main` pour la recette. Les commits ordinaires restent couverts par la CI. Il n’y a aucune branche par version. Seules les révisions choisies reçoivent un tag de candidate. Incrémenter `N` pour chaque nouvelle tentative sur la même base `vX.Y.Z`.
+1. **Préparer la candidate.** Intégrer les changements destinés à la recette dans la branche durable `rc`, à jour de `main`. À sa première création, partir de la révision à tester, avec l’historique de `main`. Aucun tag manuel ni branche par version. Le push lance les tests Angular, Java, Compose et Trivy. Si Sonar est activé pour les branches secondaires, son succès est aussi exigé.
+2. **Tester la préversion.** Pour un changement publiable, [semantic-release](https://semantic-release.org/recipes/release-workflow/pre-releases/) crée `vX.Y.Z-rc.N`. Télécharger `microcrm-back.jar`, `microcrm-front.zip` et `SHA256SUMS`. Exécuter `sha256sum --check SHA256SUMS`, lancer le JAR sous Java 21 et servir le site extrait avec [Caddy](../misc/docker/Caddyfile). Vérifier organisation, création et édition d’une fiche après rechargement. En cas de défaut, intégrer la correction sur `rc` et tester la nouvelle candidate.
+3. **Promouvoir.** Après recette humaine et validation des contrôles de la PR `rc` vers `main`, utiliser **Create a merge commit**. Ce mode conserve les commits analysés et le tag de la candidate dans l’historique. Un squash ou un rebase peut perdre cette filiation. La CI de `main` rejoue les contrôles, exige le Quality Gate Sonar et publie les deux images dans GHCR.
+4. **Vérifier la stable.** Le workflow recherche la candidate de numéro le plus élevé intégrée à `main`. En son absence ou si son arbre Git diffère, la livraison s’arrête à GHCR. Un brouillon ou une préversion introuvable bloque la promotion. Sur des sources identiques, semantic-release calcule la stable et publie le lot de la CI de `main`. Le fichier `images.env` de `delivery-N` complète les trois fichiers. Suivre la [vérification par empreinte](#vérifier-une-livraison).
 
-La [configuration de semantic-release](release/.releaserc.json) applique [SemVer](https://semver.org/lang/fr/) aux titres des commits depuis la dernière version stable. Le changement le plus important l’emporte. Avec un titre seul, le scope réservé `breaking` rend une rupture explicite.
+Chaque version utilise les archives de sa propre recette. Le commit de fusion et les horodatages des archives peuvent changer. Vérifier le manifeste livré avec chaque version. Les tags `v*` sont protégés contre le déplacement et la suppression.
 
-| Exemple de titre | Version à partir de `v1.2.3` |
-| --- | --- |
-| `fix(crm): restore contact editing` ou un gain mesuré avec `perf` | `v1.2.4` pour un correctif compatible |
-| `feat(crm): filter contacts by organization` | `v1.3.0` pour une fonctionnalité compatible |
-| `feat(breaking): replace the contact identifier format` | `v2.0.0` pour une rupture de compatibilité |
-| Uniquement des commits `ci`, `docs` ou `test` | Aucune version stable supplémentaire |
+### Version et compatibilité
 
-### Déclencher et vérifier une publication
+Pour MicroCRM, le contrat public couvre les ressources REST `/persons` et `/organizations`, leurs représentations, les relations et les opérations consommées par le client. Appliquer [SemVer 2.0.0](https://semver.org/lang/fr/) à ce contrat. Avant fusion, vérifier que les titres des commits annoncent l’impact réel. La [configuration](release/.releaserc.json) retient l’impact le plus important depuis la dernière version. La règle déclarative `feat(breaking)` signale une rupture avec un titre seul.
 
-1. Choisir un commit livré sur `main`. Dans les 30 jours, vérifier que les artefacts `application` et `delivery-N` sont disponibles pour le push réussi de ce SHA. Le workflow sélectionne son numéro de tentative. Une exécution de branche secondaire, une PR ou un diagnostic manuel ne suffit pas.
-2. **Créer la candidate.** Vérifier que le SHA complet correspond toujours à la tête de `main`. Pour une nouvelle candidate, utiliser par exemple `git tag v1.0.0-rc.2 "$SHA"` puis `git push origin refs/tags/v1.0.0-rc.2`. Les tags `v*` sont protégés contre le déplacement et la suppression. [semver](https://github.com/npm/node-semver) valide le numéro. Le suffixe `-rc.N` exige un entier positif. [semantic-release](https://github.com/semantic-release/semantic-release) calcule la prochaine version stable et ses notes en mode `dryRun` sur ce commit de `main`. Si aucune version n’est due ou si la base diffère, le job échoue. Après vérification du tag distant, des sommes, des références GHCR et des deux archives, le [plugin officiel @semantic-release/github](https://github.com/semantic-release/github) publie la préversion et ses fichiers.
-3. **Vérifier la candidate.** Télécharger `microcrm-back.jar`, `microcrm-front.zip`, `images.env` et `SHA256SUMS`. Exécuter `sha256sum --check SHA256SUMS`. Sur une instance isolée, démarrer le JAR avec Java 21, extraire le site et le servir avec [Caddy](../misc/docker/Caddyfile). Rejouer la recette navigateur et contrôler la relation, la création et la modification après rechargement. En cas de correction, créer une nouvelle candidate sur le commit livré.
-4. **Publier après validation humaine.** Vérifier que la dernière candidate de cette base sur ce SHA a passé la recette et que `main` pointe toujours sur ce commit. Après accord, créer le tag stable correspondant, par exemple `git tag v1.0.0 "$SHA"` puis `git push origin refs/tags/v1.0.0`. Le workflow retient le numéro de candidate le plus élevé de cette version sur ce commit et exige une exécution réussie de la préversion. Une préversion absente, en brouillon ou dont les fichiers diffèrent de la CI bloque la publication. Le même plugin publie la stable avec les notes de la candidate.
-5. **Contrôler la publication.** Pour chaque tag, le workflow vérifie le statut attendu de la release, télécharge ses quatre fichiers, compare le manifeste à celui de la CI et recalcule les trois sommes. Rejouer la recette sur les fichiers publiés. Si un contrôle échoue, suspendre toute mise en service et examiner l’étape en erreur.
+| Changement depuis 1.2.3 | Exemple de titre | Version stable |
+| --- | --- | --- |
+| Correctif compatible ou optimisation | `fix(crm): restore contact editing` ou `perf(crm): speed up lookups` | `1.2.4` |
+| Ajout compatible ou dépréciation d’une fonctionnalité publique | `feat(crm): filter contacts by organization` | `1.3.0` |
+| Rupture du contrat public | `feat(breaking): replace the contact identifier format` | `2.0.0` |
+| Uniquement de la documentation, des tests ou de la CI | `docs(project): explain the release process` | Aucune nouvelle version |
 
-**Pourquoi calculer la version dès la candidate ?** Le push d’un tag est le seul déclencheur. Une fois le tag stable présent, `semantic-release` le considère comme la dernière version. Le workflow appelle donc la fonction `publish` de son plugin GitHub sur le tag reçu, avec les fichiers définis dans [la configuration](release/.releaserc.json). Les commandes `gh` servent uniquement à lire les preuves et à télécharger les fichiers.
+Le préfixe `v` appartient au tag Git. La version `1.0.0-rc.2` précède `1.0.0`. La candidate historique `v1.0.0-rc.1` n’a pas de note de canal. [`channel: false`](https://semantic-release.org/foundation/workflow-configuration/#channel) conserve le canal par défaut pour reprendre sa numérotation. `prerelease: true` identifie les versions de `rc` comme préversions GitHub.
 
-Le job utilise Node 26.15.0 et le [verrou dédié](release/package-lock.json). Il ne publie aucun paquet npm. Seul le job final possède `contents: write`.
+### Exécution et preuves
+
+- Le checkout complet fournit l’historique et les tags. Sous Node 26.15.0, `npm ci --ignore-scripts` installe les versions du [verrou dédié](release/package-lock.json). Le job récupère `application` et, sur `main`, `delivery-N` de la tentative de livraison. Les archives sont contrôlées avant publication.
+- Les [conditions GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsif) séparent la préparation de la candidate et la promotion. Sur `main`, [Git](https://git-scm.com/docs/git-for-each-ref) fournit le tag de la dernière candidate intégrée et l’empreinte de son arbre. Si les arbres correspondent, `gh release view` vérifie que la préversion est publiée. Sans candidate de même contenu, GitHub Actions ignore les étapes de publication de la stable.
+- La commande [`npx --no-install semantic-release`](https://semantic-release.org/recipes/ci-configurations/github-actions/) s’exécute dans `.github/release`. L’outil détecte les tags existants, analyse les commits, génère les notes, crée le tag et publie les fichiers avec [son plugin GitHub](https://github.com/semantic-release/github). Seul ce job reçoit `contents: write`. Aucune publication npm.
+- Le workflow relit le tag du commit, vérifie le numéro avec `semver`, contrôle le statut GitHub et recalcule les sommes après téléchargement. Un commit sans impact de version peut terminer sans nouveau tag. En cas d’échec après création du tag, vérifier la release et ses fichiers avant toute mise en service. Une relance ne garantit pas la réparation d’une release incomplète.

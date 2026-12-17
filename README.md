@@ -66,7 +66,7 @@ Si seule la publication est relancée, `delivery-2` peut provenir de `tested-ima
 
 ### Contrôler et démarrer une livraison sans reconstruire
 
-Extraire `application` et le bon `delivery-N` dans un même dossier vide hors du dépôt. Les quatre fichiers sont aussi disponibles sur une release. Avec la révision Git correspondante et les droits de lecture GHCR, définir `LOT` avec le chemin absolu de ce dossier. Depuis la racine, sur une instance de recette isolée et des ports libres, exécuter dans un terminal dédié.
+Extraire `application` et le bon `delivery-N` dans un même dossier vide hors du dépôt. Les quatre fichiers sont aussi disponibles sur une release stable. Avec la révision Git correspondante et les droits de lecture GHCR, définir `LOT` avec le chemin absolu de ce dossier. Depuis la racine, sur une instance de recette isolée et des ports libres, exécuter dans un terminal dédié.
 
 ```bash
 set -eu
@@ -81,8 +81,8 @@ Contrôler les trois lignes de succès SHA-256 et rejouer le parcours navigateur
 ## Passer d’une candidate à la stable
 
 - [La règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) impose une PR à jour, les discussions résolues et quatre contrôles GitHub Actions. Le travail en solo reste possible sans approbation obligatoire. Vérifier les résultats **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance.
-- Une candidate est créée uniquement pour une révision livrée de `main` choisie pour la recette, sans branche par version. Le push du tag `vX.Y.Z-rc.N` déclenche le contrôle du numéro par `semver` et `semantic-release`, puis la publication des quatre fichiers de la préversion. [Les tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) ne peuvent plus être déplacés ni supprimés. Une correction nécessite une nouvelle candidate.
-- Après validation humaine, le push du tag `vX.Y.Z` sur le même commit déclenche la publication stable. [MicroCRM Release](.github/workflows/release.yml) exige une préversion réussie et vérifie les quatre fichiers. Le plugin officiel `@semantic-release/github` publie la candidate et la stable sur leurs tags respectifs. Voir la [procédure détaillée](.github/README.md#release-github-sur-tag).
+- Un push sur `rc` lance les contrôles. Pour un changement publiable, `semantic-release` crée le tag `vX.Y.Z-rc.N` et la préversion GitHub avec le JAR, le ZIP Angular et `SHA256SUMS`. Vérifier ces fichiers puis tester le CRM.
+- Après recette, fusionner la PR `rc` vers `main` avec **Create a merge commit** pour garder l’historique. Après validation de la CI et livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) exige les mêmes sources que la candidate publiée. L’outil crée le tag stable `vX.Y.Z` et publie les fichiers testés sur `main`, avec `images.env`. Le workflow vérifie le tag et les empreintes. Les [tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) restent protégés. Voir la [procédure SemVer](.github/README.md#release-github-sur-tag).
 
 ## Aperçu
 
