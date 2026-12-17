@@ -1,6 +1,10 @@
 # Décisions d’architecture · P7 MicroCRM
 
-Orion veut livrer le client Angular et l’API Spring Boot d’un même CRM. Ce registre sépare les contraintes de la mission des choix à instruire pour MicroCRM. Aucune décision propre au P7 n’est encore consignée dans une fiche ADR.
+Orion veut livrer le client Angular et l’API Spring Boot d’un même CRM. Ce registre sépare les contraintes de la mission des choix retenus pour MicroCRM.
+
+| Décision | Statut | Exigences |
+| --- | --- | --- |
+| [0001 · Valider et livrer une révision de MicroCRM](0001-livraison-microcrm.md) | Retenue le 17 décembre 2026 | TEST-001, SEC-001, CI-001, CI-002, DOCKER-001, DOCKER-002, CD-001, REL-001 |
 
 ## Cadre donné par Maria
 
@@ -14,9 +18,6 @@ Les options ci-dessous sont ouvertes. Les identifiants renvoient au [registre de
 
 | Besoin | Options et contraintes à examiner | Comment vérifier le choix |
 | --- | --- | --- |
-| Déclencher les contrôles au bon moment (TEST-001, CI-001, CI-002) | Répartir les tests et l’analyse entre les événements de branche, les pull requests et les exécutions périodiques. Comparer délai de retour et détection des régressions. | Suivre une révision dans les jobs, vérifier les rapports et observer le traitement d’un échec. |
-| Orchestrer le CRM (DOCKER-001, DOCKER-002) | Comparer les cibles `front` et `back` avec `standalone` du [Dockerfile](../Dockerfile). Tenir compte du port de l’API, de l’[adresse utilisée par le navigateur](../front/src/app/config.ts) et des sources de logs. | Rejouer le démarrage Compose et consulter puis modifier une fiche de recette depuis le client. |
-| Automatiser la livraison (CD-001, DEP-001) | Choisir entre publication des images et déploiement vers une cible. Définir les conditions d’exécution, les droits et l’événement qui indique une mise en service. | Rapprocher le commit et les versions observables sur la cible. Indiquer quelles données seront disponibles pour DORA. |
 | Mesurer la fiabilité (OBS-001, DORA-001, KPI-001) | Choisir quelles traces collecter côté client et API, comment les filtrer et sur quelle période les comparer aux exécutions GitHub Actions. | Retrouver un événement connu dans le tableau de bord et reproduire le calcul d’un indicateur. |
 | Préparer la reprise (SAVE-001, SAVE-002) | Distinguer les configurations reproductibles des données saisies depuis le démarrage. Déterminer ce que le stockage retenu permet de sauvegarder et ce qu’il faut automatiser. | Restaurer sur une cible isolée et contrôler une fiche témoin ainsi que ses liens avec une organisation. |
 

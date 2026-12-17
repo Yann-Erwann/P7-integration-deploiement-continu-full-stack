@@ -1,0 +1,35 @@
+# ADR-0001 · Valider et livrer une révision de MicroCRM
+
+Décision du 17 décembre 2026 · TEST-001, SEC-001, CI-001, CI-002, DOCKER-001, DOCKER-002, CD-001 et REL-001
+
+## Besoin et options
+
+Maria veut savoir quelle révision du CRM a été testée et quels fichiers elle peut livrer. Une construction unique de l’image `standalone` masquerait la distinction entre client et API. Deux jobs indépendants permettent de terminer les deux suites même si l’une échoue. Le navigateur doit ensuite les exercer ensemble.
+
+La cible de livraison retenue est GitHub Container Registry (GHCR). Une installation automatique sur un serveur distant exigerait une cible, un stockage durable et une autre URL d’API. Le client fourni contacte `localhost:8080` sur le poste du visiteur. Une publication d’images et un déploiement en production seront donc mesurés séparément.
+
+## Plan de tests périodiques
+
+| Quand | Contrôle | Critère de décision |
+| --- | --- | --- |
+| À chaque push de branche et à chaque PR vers `main` | Compiler Angular, tester ses composants et services sous Chrome. Charger le contexte Spring et vérifier la recherche JPA par courriel. Produire le site et le JAR exécutable. | Exiger au moins les 8 tests Jasmine et les 2 tests JUnit fournis. Un échec, une suite incomplète ou une couverture manquante arrête la livraison. Conserver les rapports disponibles 30 jours. |
+| Après les builds | Démarrer les images avec Compose. Lire une organisation et vérifier son lien avec une personne. Créer une fiche fictive, l’éditer puis la relire dans Chrome. | Exiger des réponses HTTP réussies et des valeurs conformes dans l’interface après rechargement. Une simple sonde de santé ne vérifie pas le bouton Save. |
+| PR interne vers `main` et révision de `main` | Analyser Java et TypeScript avec SonarQube Cloud, les classes compilées, JaCoCo et LCOV. | Exiger le succès du Quality Gate. Un jeton manquant ou une analyse en erreur interdit la publication. Les forks et Dependabot exécutent les tests sans secret. Refaire le contrôle dans un contexte de confiance. |
+| Lundi à 06 h UTC et à la demande | Rejouer les contrôles, consulter les nouveaux avis sur les dépendances et comparer les durées. | Affecter les anomalies à l’équipe. Ces exécutions de diagnostic ne publient rien. |
+| Tag de version | Retrouver la validation et la livraison de ce même commit sur `main`, puis contrôler le JAR et l’archive du client. | Refuser une version sans preuve ou avec des fichiers absents. Préparer une préversion avant la première version stable. |
+
+## Plan de sécurité
+
+Les risques prioritaires du [Top 10 OWASP 2025](https://owasp.org/Top10/2025/) sont les accès non autorisés aux fiches, les erreurs de configuration et les dépendances vulnérables. Limiter les ports à la boucle locale. Réserver la recette aux données fictives. Avant toute exposition distante, contrôler les droits de lecture et d’écriture, les origines CORS et la conservation des données. Examiner les vulnérabilités, points sensibles, duplications et défauts de maintenabilité dans SonarQube. Vérifier séparément les dépendances et le contenu des images. Traiter les vulnérabilités critiques applicables avant diffusion.
+
+Limiter les droits GitHub à la lecture par défaut. Réserver le jeton Sonar à l’analyse, l’écriture des paquets à la publication et celle du dépôt à la création de release. Épingler les actions par empreinte. Écarter les secrets, les journaux bruts de fiches et les fichiers d’environnement des rapports. Une personne doit relire les alertes, la portée des droits et le choix de version avant de créer le tag.
+
+## Conteneurisation et livraison
+
+Le [Dockerfile](../Dockerfile) sépare la compilation Node et JDK 21 des images d’exécution Caddy et JRE 21. Les deux processus s’exécutent sans privilèges. [Compose](../docker-compose.yml) attend la disponibilité de `/persons` sur le port 8080 avant le démarrage du client sur le port 4200. La base HSQLDB embarquée est éphémère. Le contrôle par navigateur s’effectue sur une instance isolée.
+
+Sur un push validé de `main`, livrer les deux images de la recette sous le même SHA, relire les empreintes distantes et conserver la paire pour la reprise. La release sur tag retenue pour Orion réutilise les artefacts de ce commit. On évite ainsi de reconstruire les livrables lors de la publication.
+
+## Vérification et réexamen
+
+Comparer le SHA des jobs, les rapports, l’analyse, les deux empreintes du registre et les fichiers de la release. Tester le refus d’un rapport vide et d’un tag sans validation. Vérifier séparément la disponibilité de l’application sur sa cible. Réexaminer ce choix si l’URL d’API devient configurable, si un stockage persistant est introduit ou si la durée de conservation des artefacts empêche une livraison.
