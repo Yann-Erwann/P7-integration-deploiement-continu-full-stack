@@ -31,38 +31,57 @@ jobs:
           node-version: '20.20.2'
           cache: npm
           cache-dependency-path: front/package-lock.json
-      - name: Installer les dépendances dans une copie
-        run: |
-          git rev-parse HEAD
-          git archive HEAD front .github/scripts/tests | tar -x -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/front"
-          node --version
-          npm --version
-          google-chrome --version
-          npm ci --no-audit --no-fund
-      - name: Tester Angular et vérifier les rapports
+      - name: Préparer une copie du client et de la configuration de test
+        run: git archive HEAD front tests/angular | tar -x -C "$RUNNER_TEMP"
+      - name: Installer Karma et les dépendances du client
         working-directory: ${{ runner.temp }}/front
-        run: |
-          CHROME_BIN="$(command -v google-chrome)" npm test -- --code-coverage --karma-config=../.github/scripts/tests/karma.cjs
-          python3 ../.github/scripts/tests/check-reports.py front >> "$GITHUB_STEP_SUMMARY"
+        run: npm ci --no-audit --no-fund
+      - name: Installer le rapporteur JUnit pour le Karma du client
+        working-directory: ${{ runner.temp }}/tests/angular
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Tester Angular sous Chrome
+        working-directory: ${{ runner.temp }}/front
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm test -- --code-coverage --karma-config=../tests/angular/karma.conf.cjs
+      - name: Lire les résultats Jasmine
+        if: always()
+        id: junit
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: ${{ runner.temp }}/front/test-results/jasmine.xml
+          check_name: Jasmine
+          annotate_only: true
+          skip_annotations: true
+          require_tests: true
+          fail_on_failure: true
+          fail_on_parse_error: true
+      - name: Exiger au moins 8 succès et aucun test ignoré
+        env:
+          PASSED: ${{ steps.junit.outputs.passed }}
+          SKIPPED: ${{ steps.junit.outputs.skipped }}
+        run: test "$PASSED" -ge 8 && test "$SKIPPED" -eq 0
+      - name: Vérifier la présence de lignes mesurées
+        working-directory: ${{ runner.temp }}/front
+        run: grep -q '^DA:' coverage/microcrm/lcov.info
       - name: Conserver les rapports Jasmine et LCOV
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reports-front
           path: |
-            ${{ runner.temp }}/front/reports/karma.json
+            ${{ runner.temp }}/front/test-results/jasmine.xml
             ${{ runner.temp }}/front/coverage/microcrm/
           retention-days: 30
           if-no-files-found: error
           overwrite: true
-      - name: Construire et archiver le site
+      - name: Construire le site
         working-directory: ${{ runner.temp }}/front
-        run: |
-          npm run build
-          cd dist/microcrm/browser
-          test -s index.html
-          python3 -m zipfile -c "$RUNNER_TEMP/microcrm-front.zip" ./*
+        run: npm run build
+      - name: Archiver le site
+        working-directory: ${{ runner.temp }}/front/dist/microcrm/browser
+        run: zip -qr "$RUNNER_TEMP/microcrm-front.zip" .
+      - run: unzip -tq "$RUNNER_TEMP/microcrm-front.zip" index.html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client
@@ -86,14 +105,48 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           validate-wrappers: true
-      - name: Tester Spring et vérifier les rapports
-        run: |
-          git rev-parse HEAD
-          git archive HEAD back .github/scripts/tests | tar -x -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/back"
-          java -version
-          sh gradlew --no-daemon -I ../.github/scripts/tests/jacoco.init.gradle test jacocoTestReport
-          python3 ../.github/scripts/tests/check-reports.py back >> "$GITHUB_STEP_SUMMARY"
+      - name: Préparer une copie de l’API
+        run: git archive HEAD back | tar -x -C "$RUNNER_TEMP"
+      - name: Télécharger la distribution officielle de JaCoCo
+        working-directory: ${{ runner.temp }}
+        run: curl -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
+      - name: Vérifier l’empreinte de JaCoCo
+        working-directory: ${{ runner.temp }}
+        run: sha256sum --check "$GITHUB_WORKSPACE/.github/jacoco.sha256"
+      - name: Extraire l’agent et la CLI JaCoCo
+        working-directory: ${{ runner.temp }}
+        run: unzip -q jacoco-0.8.16.zip lib/jacocoagent.jar lib/jacococli.jar
+      - name: Tester Spring avec l’agent JaCoCo
+        working-directory: ${{ runner.temp }}/back
+        env:
+          JAVA_TOOL_OPTIONS: -javaagent:${{ runner.temp }}/lib/jacocoagent.jar=destfile=${{ runner.temp }}/jacoco.exec,includes=com.openclassroom.devops.orion.microcrm.*
+        run: sh gradlew --no-daemon test
+      - name: Générer les rapports JaCoCo
+        working-directory: ${{ runner.temp }}/back
+        run: >-
+          java -jar "$RUNNER_TEMP/lib/jacococli.jar" report "$RUNNER_TEMP/jacoco.exec"
+          --classfiles build/classes/java/main --sourcefiles src/main/java
+          --xml build/reports/jacoco.xml --html build/reports/jacoco-html
+      - name: Lire les résultats JUnit
+        if: always()
+        id: junit
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: ${{ runner.temp }}/back/build/test-results/test/TEST-*.xml
+          check_name: JUnit
+          annotate_only: true
+          skip_annotations: true
+          require_tests: true
+          fail_on_failure: true
+          fail_on_parse_error: true
+      - name: Exiger au moins 2 succès et aucun test ignoré
+        env:
+          PASSED: ${{ steps.junit.outputs.passed }}
+          SKIPPED: ${{ steps.junit.outputs.skipped }}
+        run: test "$PASSED" -ge 2 && test "$SKIPPED" -eq 0
+      - name: Vérifier la présence de lignes mesurées
+        working-directory: ${{ runner.temp }}/back
+        run: grep -q '<counter type="LINE"' build/reports/jacoco.xml
       - name: Conserver les classes, JUnit et JaCoCo
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,18 +154,16 @@ jobs:
           name: reports-back
           path: |
             ${{ runner.temp }}/back/build/test-results/test/*.xml
-            ${{ runner.temp }}/back/build/reports/tests/test/
-            ${{ runner.temp }}/back/build/reports/jacoco/test/
-            ${{ runner.temp }}/back/build/classes/java/main/
+            ${{ runner.temp }}/back/build/reports/
+            ${{ runner.temp }}/back/build/classes/java/
           retention-days: 30
           if-no-files-found: error
           overwrite: true
       - name: Construire le JAR exécutable
         working-directory: ${{ runner.temp }}/back
-        run: |
-          sh gradlew --no-daemon bootJar
-          cp build/libs/*.jar "$RUNNER_TEMP/microcrm-back.jar"
-          jar tf "$RUNNER_TEMP/microcrm-back.jar" | grep '^BOOT-INF/classes/' > /dev/null
+        run: sh gradlew --no-daemon bootJar
+      - run: cp "$RUNNER_TEMP"/back/build/libs/*.jar "$RUNNER_TEMP/microcrm-back.jar"
+      - run: unzip -tq "$RUNNER_TEMP/microcrm-back.jar" 'BOOT-INF/classes/*/MicroCRMApplication.class'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api
@@ -138,18 +189,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Préparer une copie Git compatible avec JGit
-        run: bash .github/scripts/security/prepare-sonar.sh
+      # JGit ne lit pas encore l’index SHA-256 de ce dépôt.
+      - name: Initialiser la copie SHA-1 du scanner
+        run: git init --quiet --object-format=sha1 --initial-branch=main "$RUNNER_TEMP/sonar-src"
+      - name: Conserver l’historique de la révision et de main
+        run: git fast-export --use-done-feature HEAD refs/remotes/origin/main | git -C "$RUNNER_TEMP/sonar-src" fast-import --quiet
+      - run: git -C "$RUNNER_TEMP/sonar-src" checkout --quiet --detach HEAD
+      - name: Refuser toute divergence avec les fichiers du checkout
+        run: diff -qr --exclude=.git . "$RUNNER_TEMP/sonar-src"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: reports-*
-          path: ${{ runner.temp }}/sonar-src/.analysis
-      - name: Vérifier les rapports et les classes de la révision
-        working-directory: ${{ runner.temp }}/sonar-src
-        run: |
-          test -s .analysis/reports-front/coverage/microcrm/lcov.info
-          test -s .analysis/reports-back/reports/jacoco/test/jacocoTestReport.xml
-          test -s .analysis/reports-back/classes/java/main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class
+          path: ${{ runner.temp }}/analysis
+      - run: test -s "$RUNNER_TEMP/analysis/reports-front/coverage/microcrm/lcov.info"
+      - run: test -s "$RUNNER_TEMP/analysis/reports-back/reports/jacoco.xml"
+      - run: test -s "$RUNNER_TEMP/analysis/reports-back/classes/java/main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class"
       - name: Réutiliser les analyseurs SonarQube
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -171,6 +225,11 @@ jobs:
             -Dsonar.organization=sonaroken
             -Dsonar.projectKey=Yann-Erwann_P7-integration-deploiement-continu-full-stack
             -Dsonar.scm.revision=${{ github.sha }}
+            -Dsonar.java.binaries=${{ runner.temp }}/analysis/reports-back/classes/java/main
+            -Dsonar.java.test.binaries=${{ runner.temp }}/analysis/reports-back/classes/java/test
+            -Dsonar.junit.reportPaths=${{ runner.temp }}/analysis/reports-back/test-results/test
+            -Dsonar.coverage.jacoco.xmlReportPaths=${{ runner.temp }}/analysis/reports-back/reports/jacoco.xml
+            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/analysis/reports-front/coverage/microcrm/lcov.info
 
   compose:
     name: Recette Compose

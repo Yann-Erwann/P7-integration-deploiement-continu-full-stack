@@ -1,3 +1,4 @@
 /test-results/
 /.artifacts/test-results/
 /.github/release/node_modules/
+/tests/*/node_modules/

@@ -10,36 +10,41 @@ Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Ac
 
 | Job | Commandes depuis une copie | Trace |
 | --- | --- | --- |
-| Angular | Dans `front/`, `npm ci` applique le verrou, `npm test` lance Jasmine une fois sous Chrome, `npm run build` optimise le site. | `reports-front` contient les cas Karma en JSON, le HTML et LCOV. L’artefact `client` contient `microcrm-front.zip` avec `index.html` à la racine. |
-| Spring Boot | Dans `back/`, le wrapper Gradle 8.7 exécute `test jacocoTestReport`, puis `bootJar` crée le JAR Spring Boot. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. L’artefact `api` contient `microcrm-back.jar`. |
+| Angular | Dans `front/`, `npm ci` applique le verrou, `npm test` lance Jasmine une fois sous Chrome, `npm run build` optimise le site. | `reports-front` contient les cas Jasmine en XML JUnit, le HTML et LCOV. L’artefact `client` contient `microcrm-front.zip` avec `index.html` à la racine. |
+| Spring Boot | Dans `back/`, le wrapper Gradle 8.7 exécute `test` avec l’agent JaCoCo. La CLI génère les rapports, puis `bootJar` crée le JAR Spring Boot. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. L’artefact `api` contient `microcrm-back.jar`. |
 | SonarQube Cloud | Sur `main` et les PR internes vers `main`, le scanner importe les classes et rapports des deux jobs. | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
 
 ### Rejouer depuis la racine du dépôt
 
 Le client nécessite Chrome ou Chromium. Le script npm fourni impose déjà un seul passage en mode headless. Le wrapper Gradle est lu avec `sh` car son bit exécutable est absent. Le Dockerfile actuel utilise un JDK 21, des sources Java 17 et le port 8080 pour l’API. Certaines indications historiques du guide serveur et du README racine concernent une ancienne image.
 
+Créer la copie temporaire depuis la racine et installer le rapporteur séparément. Karma est fourni par le client. Sur une machine avec Chrome, adapter `CHROME_BIN` au chemin du navigateur.
+
 ```bash
 recette="$(mktemp -d)"
-git archive HEAD front back .github/scripts/tests | tar -x -C "$recette"
-(
-  set -e
-  cd "$recette/front"
-  export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-  mise exec node@20.20.2 -- npm ci
-  mise exec node@20.20.2 -- npm test -- --code-coverage --karma-config=../.github/scripts/tests/karma.cjs
-  python3 ../.github/scripts/tests/check-reports.py front
-  mise exec node@20.20.2 -- npm run build
-)
-(
-  set -e
-  cd "$recette/back"
-  mise exec java@21 -- sh gradlew --no-daemon -I ../.github/scripts/tests/jacoco.init.gradle test jacocoTestReport
-  python3 ../.github/scripts/tests/check-reports.py back
-  mise exec java@21 -- sh gradlew --no-daemon bootJar
-)
+git archive HEAD | tar -x -C "$recette"
+cd "$recette"
+mise exec node@20.20.2 -- npm ci --prefix tests/angular --legacy-peer-deps --ignore-scripts
+cd front
+mise exec node@20.20.2 -- npm ci
+CHROME_BIN=/usr/bin/chromium mise exec node@20.20.2 -- npm test -- --code-coverage --karma-config=../tests/angular/karma.conf.cjs
+mise exec node@20.20.2 -- npm run build
 ```
 
-[karma.cjs](scripts/tests/karma.cjs) réutilise la configuration du client et ajoute les rapports JSON et LCOV. [jacoco.init.gradle](scripts/tests/jacoco.init.gradle) active JaCoCo pour cette invocation. [check-reports.py](scripts/tests/check-reports.py) refuse les suites incomplètes ou en erreur et vérifie que des lignes ont été mesurées. Lors d’une évolution des suites, réviser les seuils de 8 et 2 tests avec le changement correspondant.
+Dans la même session, vérifier la distribution de [JaCoCo](https://www.jacoco.org/jacoco/trunk/doc/cli.html) avec [son empreinte](jacoco.sha256). L’agent est attaché aux tests pour les classes MicroCRM. La CLI lit les données d’exécution et les classes compilées.
+
+```bash
+cd "$recette"
+curl -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
+sha256sum --check .github/jacoco.sha256
+unzip -q jacoco-0.8.16.zip lib/jacocoagent.jar lib/jacococli.jar
+cd back
+JAVA_TOOL_OPTIONS="-javaagent:$recette/lib/jacocoagent.jar=destfile=$recette/jacoco.exec,includes=com.openclassroom.devops.orion.microcrm.*" mise exec java@21 -- sh gradlew --no-daemon test
+mise exec java@21 -- java -jar ../lib/jacococli.jar report ../jacoco.exec --classfiles build/classes/java/main --sourcefiles src/main/java --xml build/reports/jacoco.xml --html build/reports/jacoco-html
+mise exec java@21 -- sh gradlew --no-daemon bootJar
+```
+
+La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report) lit les deux suites au même format. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
 
 ### Connecter SonarQube Cloud
 
@@ -53,9 +58,9 @@ Les push sur une branche de travail, les contributions de forks et Dependabot ex
 
 ### Compatibilité Git du scanner
 
-Lors de la [première analyse de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50027182300/job/154216093997), JGit a refusé l’index SHA-256 avec `Unrecognized extended flags`. Avant le téléchargement des rapports, [prepare-sonar.sh](scripts/security/prepare-sonar.sh) recrée l’historique de la révision et de sa cible en SHA-1 dans le répertoire temporaire du runner. Il compare les chemins et les empreintes SHA-256 des fichiers. Un écart arrête le job.
+Lors de la [première analyse de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50027182300/job/154216093997), JGit a refusé l’index SHA-256 avec `Unrecognized extended flags`. Le job Sonar exécute `git fast-export` et `git fast-import` pour recréer l’historique de la révision et de sa cible en SHA-1 dans le répertoire temporaire du runner. Avant de télécharger les rapports, `diff` vérifie les chemins et le contenu du checkout hors métadonnées Git. Un écart arrête le job.
 
-Seul le scanner lit cette copie. L’option `sonar.scm.revision` identifie le commit GitHub original. Les identifiants internes de la copie ne servent ni aux publications ni aux releases. La détection automatique du projet classe les sources et tests. [sonar-project.properties](../sonar-project.properties) écarte les artefacts de l’indexation et fournit les chemins de couverture. Vérifier l’association du rapport avec le SHA GitHub dans SonarQube et réévaluer la copie lorsque JGit acceptera directement cet index.
+Seul le scanner lit cette copie. L’option `sonar.scm.revision` identifie le commit GitHub original. Les identifiants internes de la copie ne servent ni aux publications ni aux releases. La détection automatique du projet classe les sources et tests. [sonar-project.properties](../sonar-project.properties) active l’attente du Quality Gate. Le scanner reçoit les chemins absolus des rapports et des classes situés hors des sources pour les retrouver depuis chaque module. Vérifier l’association du rapport avec le SHA GitHub dans SonarQube et réévaluer la copie lorsque JGit acceptera directement cet index.
 
 ### Choix des outils
 

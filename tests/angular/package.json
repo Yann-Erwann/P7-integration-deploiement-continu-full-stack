@@ -1,0 +1,7 @@
+{
+  "name": "microcrm-angular-ci",
+  "private": true,
+  "devDependencies": {
+    "karma-junit-reporter": "2.0.1"
+  }
+}
