@@ -8,6 +8,9 @@
       ]
     }],
     "@semantic-release/release-notes-generator",
+    ["@semantic-release/exec", {
+      "verifyReleaseCmd": "test \"$CANDIDATE_BASE\" = 'v${nextRelease.version}'"
+    }],
     ["@semantic-release/github", {
       "successCommentCondition": false,
       "failCommentCondition": false,
