@@ -16,7 +16,7 @@ La cible de livraison retenue est GitHub Container Registry (GHCR). Une installa
 | Après les builds | Démarrer les images avec Compose. Lire une organisation et vérifier son lien avec une personne. Créer une fiche fictive, l’éditer puis la relire dans Chrome. | Exiger des réponses HTTP réussies et des valeurs conformes dans l’interface après rechargement. Une simple sonde de santé ne vérifie pas le bouton Save. |
 | PR interne vers `main` et révision de `main` | Analyser Java et TypeScript avec SonarQube Cloud, les classes compilées, JaCoCo et LCOV. | Exiger le succès du Quality Gate. Un jeton manquant ou une analyse en erreur interdit la publication. Les forks et Dependabot exécutent les tests sans secret. Refaire le contrôle dans un contexte de confiance. |
 | Lundi à 06 h UTC et à la demande | Rejouer les contrôles, consulter les nouveaux avis sur les dépendances et comparer les durées. | Affecter les anomalies à l’équipe. Ces exécutions de diagnostic ne publient rien. |
-| Tag de version | Retrouver la validation et la livraison de ce même commit sur `main`, puis contrôler le JAR et l’archive du client. | Refuser une version sans preuve ou avec des fichiers absents. Préparer une préversion avant la première version stable. |
+| Création d’un tag ou lancement de la release sur `main` | Retrouver la validation et la livraison de ce même commit sur `main`, puis contrôler le JAR et l’archive du client. | Refuser une version sans preuve ou avec des fichiers absents. Préparer une préversion avant la première version stable. |
 
 ## Plan de sécurité
 
@@ -31,6 +31,12 @@ Limiter les droits GitHub à la lecture par défaut. Réserver l’écriture des
 Le [Dockerfile](../Dockerfile) sépare la compilation Node et JDK 21 des images d’exécution Caddy et JRE 21. Les deux processus s’exécutent sans privilèges. [Compose](../docker-compose.yml) attend la disponibilité de `/persons` sur le port 8080 avant le démarrage du client sur le port 4200. La base HSQLDB embarquée est éphémère. Le contrôle par navigateur s’effectue sur une instance isolée.
 
 Sur un push validé de `main`, livrer les deux images de la recette sous le même SHA, relire les empreintes distantes et conserver la paire pour la reprise. La release sur tag retenue pour Orion réutilise les artefacts de ce commit. On évite ainsi de reconstruire les livrables lors de la publication.
+
+## Versionnement commun
+
+La mission prévoit la détection des tags et recommande SemVer. Un numéro choisi à la main ne tient pas automatiquement compte des changements depuis la dernière version. Pour la stable, le responsable lance [release.yml](../.github/workflows/release.yml) sur `main` après recette. [semantic-release](../.github/release/.releaserc.json) calcule la version à partir des commits, crée le tag et publie les quatre fichiers dans le même job. Les titres seuls distinguent correctif (`fix` ou `perf`), ajout compatible (`feat`) et rupture (`feat(breaking)`). Un changement documentaire isolé ne déclenche aucune nouvelle version.
+
+Le parcours sur tag explicite reste disponible, notamment pour essayer `vX.Y.Z-rc.N` avant la stable. La bibliothèque `semver` valide le numéro fourni et GH Release prend en charge ce tag déjà créé. Chaque version suit un seul parcours. La [procédure](../.github/README.md#release-github-sur-tag) précise les droits et les contrôles. Vérifier la concordance du SHA entre candidate et stable, puis ouvrir les archives téléchargées.
 
 ## Vérification et réexamen
 

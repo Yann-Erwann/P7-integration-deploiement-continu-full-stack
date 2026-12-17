@@ -99,8 +99,24 @@ Rejouer le parcours navigateur. Pour revenir à la version précédente, utilise
 
 ## Release GitHub sur tag
 
-Une personne choisit une révision déjà livrée par un push de `main`. Créer d’abord un tag d’essai, par exemple `v1.0.0-rc.1`, puis le tag stable `v1.0.0` après validation. Incrémenter le premier nombre pour une rupture de compatibilité, le deuxième pour une fonctionnalité compatible et le troisième pour un correctif compatible. Le tag versionne la livraison commune sans réécrire les versions de développement des deux composants. Aucune branche de version ni préversion par commit n’est nécessaire.
+Le [workflow de release](workflows/release.yml) versionne ensemble le JAR et le site Angular. Le numéro identifie la livraison de MicroCRM. Les versions de développement de [Spring Boot](../back/build.gradle) et du [client](../front/package.json) restent inchangées.
 
-Le [workflow de release](workflows/release.yml) réagit aux tags commençant par `v`. [prepare-release.sh](scripts/release/prepare-release.sh) valide le format et recherche un premier passage réussi de la CI sur le même commit de `main`. Il écarte les relances de diagnostic. Le job suivant télécharge `api`, `client` et `delivery` de cette exécution. Il contrôle les archives et les deux références GHCR. Une preuve absente ou expirée bloque la release. Créer le tag pendant les 30 jours de conservation.
+### Choisir une version
 
-Seul le job final peut écrire dans les releases. La commande `gh release create` vérifie la présence du tag, génère les notes et joint `microcrm-back.jar`, `microcrm-front.zip`, `images.env` et `SHA256SUMS`. Une préversion est marquée comme telle dans GitHub. Vérifier les fichiers téléchargés avec `sha256sum --check SHA256SUMS`. Démarrer le JAR avec Java 21 et servir le contenu décompressé du ZIP avec Caddy en utilisant [la configuration du projet](../misc/docker/Caddyfile). Rejouer le test de recette sur ces deux services isolés avant de valider la version stable.
+La [configuration de semantic-release](release/.releaserc.json) applique [SemVer](https://semver.org/lang/fr/) aux titres des commits depuis la dernière version stable. Le changement le plus important l’emporte. Avec un titre seul, le scope réservé `breaking` rend une rupture explicite.
+
+| Exemple de titre | Version à partir de `v1.2.3` |
+| --- | --- |
+| `fix(crm): restore contact editing` ou un gain mesuré avec `perf` | `v1.2.4` pour un correctif compatible |
+| `feat(crm): filter contacts by organization` | `v1.3.0` pour une fonctionnalité compatible |
+| `feat(breaking): replace the contact identifier format` | `v2.0.0` pour une rupture de compatibilité |
+| Uniquement des commits `ci`, `docs` ou `test` | Aucune version stable supplémentaire |
+
+### Déclencher et vérifier une publication
+
+1. Choisir un commit livré sur `main`. Dans les 30 jours, vérifier que les artefacts `api`, `client` et `delivery` sont disponibles. La requête GitHub CLI du job **Identifier le push validé sur main** sélectionne le premier passage réussi d’un push portant le même SHA. Une relance de diagnostic ou une exécution de branche ne suffit pas.
+2. **Tester une candidate.** Sur ce commit, pousser un tag tel que `v1.0.0-rc.1`. Le workflow reçoit la création du tag. La [bibliothèque semver](https://github.com/npm/node-semver) contrôle la version et la politique locale accepte les suffixes `-rc.N` avec N positif. Le workflow vérifie que le tag pointe toujours vers la révision testée. [GH Release](https://github.com/softprops/action-gh-release) publie automatiquement les fichiers et les notes, avec le statut de préversion. Une candidate est créée à la demande, sans branche de release dédiée.
+3. **Vérifier la candidate.** Télécharger `microcrm-back.jar`, `microcrm-front.zip`, `images.env` et `SHA256SUMS`. Vérifier `sha256sum --check SHA256SUMS`. Sur une instance isolée, démarrer le JAR avec Java 21, extraire le site et le servir avec [Caddy](../misc/docker/Caddyfile). Rejouer la recette navigateur et contrôler la relation, la création et la modification après rechargement.
+4. **Publier la stable.** Vérifier que `main` désigne toujours la révision approuvée. Depuis **Actions → MicroCRM Release → Run workflow**, sélectionner `main`. [semantic-release](https://github.com/semantic-release/semantic-release) calcule la version, crée le tag `vX.Y.Z`, génère les notes et joint les fichiers via [le plugin GitHub](https://github.com/semantic-release/github). Le job utilise Node 26.15.0 et le [verrou dédié](release/package-lock.json). Il ne publie aucun paquet npm. Le [jeton GitHub du workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) ne déclenche pas une seconde exécution sur le tag ainsi créé.
+
+La création directe d’un tag stable `vX.Y.Z` par un responsable déclenche aussi la publication automatique par GH Release. Dans ce cas, le responsable choisit le numéro. Utiliser une seule méthode par version. Les deux chemins vérifient les empreintes GHCR, l’intégrité des archives et leurs points d’entrée avant de calculer `SHA256SUMS`. Une preuve absente ou expirée bloque la publication. Seul le job final possède `contents: write`.
