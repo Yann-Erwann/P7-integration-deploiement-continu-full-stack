@@ -150,17 +150,20 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # La cible est la branche du push ou la branche de base de la PR.
+    # Les analyses manuelles et planifiées restent limitées à main.
     if: >-
       github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
       github.actor != 'dependabot[bot]' &&
-      ((github.event_name == 'push' && !github.event.deleted &&
-        (github.ref == 'refs/heads/main' || vars.SONAR_ALL_BRANCHES == 'true')) ||
-       (github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login != 'dependabot[bot]' &&
-        (github.base_ref == 'main' || vars.SONAR_ALL_BRANCHES == 'true')) ||
-       ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-        github.ref == 'refs/heads/main'))
+      (vars.SONAR_ALL_BRANCHES == 'true' || github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
+      (
+        (github.event_name == 'push' && !github.event.deleted) ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.user.login != 'dependabot[bot]') ||
+        (github.ref == 'refs/heads/main' &&
+         (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'))
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -176,21 +179,25 @@ jobs:
       - run: git -C "$RUNNER_TEMP/sonar-src" checkout --quiet --detach HEAD
       - name: Refuser toute divergence avec les fichiers du checkout
         run: diff -qr --exclude=.git . "$RUNNER_TEMP/sonar-src"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Restaurer les rapports Angular
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: reports-*
-          path: ${{ runner.temp }}/analysis
-      - run: test -s "$RUNNER_TEMP/analysis/reports-front/coverage/microcrm/lcov.info"
-      - run: test -s "$RUNNER_TEMP/analysis/reports-back/reports/jacoco.xml"
-      - name: Restaurer les classes Gradle dans la copie du scanner
+          name: reports-front
+          path: ${{ runner.temp }}/reports-front
+          digest-mismatch: error
+      - name: Restaurer les classes et rapports Gradle dans la copie du scanner
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reports-back
+          path: ${{ runner.temp }}/sonar-src/back/build
+          digest-mismatch: error
+      - name: Vérifier les couvertures et les classes de production et de test
+        working-directory: ${{ runner.temp }}/sonar-src/back/build
         run: |
-          mkdir "$RUNNER_TEMP/sonar-src/back/build"
-          mv "$RUNNER_TEMP/analysis/reports-back/classes" "$RUNNER_TEMP/sonar-src/back/build/"
-      - name: Vérifier les classes de production et de test
-        working-directory: ${{ runner.temp }}/sonar-src/back/build/classes/java
-        run: |
-          test -s main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class
-          test -s test/com/openclassroom/devops/orion/microcrm/MicroCRMApplicationTests.class
+          test -s "$RUNNER_TEMP/reports-front/coverage/microcrm/lcov.info"
+          test -s reports/jacoco.xml
+          test -s classes/java/main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class
+          test -s classes/java/test/com/openclassroom/devops/orion/microcrm/MicroCRMApplicationTests.class
       - name: Réutiliser les analyseurs SonarQube
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -212,11 +219,11 @@ jobs:
             -Dsonar.organization=sonaroken
             -Dsonar.projectKey=Yann-Erwann_P7-integration-deploiement-continu-full-stack
             -Dsonar.scm.revision=${{ github.sha }}
-            -Dsonar.java.binaries=${{ runner.temp }}/sonar-src/back/build/classes/java/main
-            -Dsonar.java.test.binaries=${{ runner.temp }}/sonar-src/back/build/classes/java/test
-            -Dsonar.junit.reportPaths=${{ runner.temp }}/analysis/reports-back/test-results/test
-            -Dsonar.coverage.jacoco.xmlReportPaths=${{ runner.temp }}/analysis/reports-back/reports/jacoco.xml
-            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/analysis/reports-front/coverage/microcrm/lcov.info
+            -Dsonar.java.binaries=back/build/classes/java/main
+            -Dsonar.java.test.binaries=back/build/classes/java/test
+            -Dsonar.junit.reportPaths=back/build/test-results/test
+            -Dsonar.coverage.jacoco.xmlReportPaths=back/build/reports/jacoco.xml
+            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/reports-front/coverage/microcrm/lcov.info
 
   compose:
     name: Recette Compose
