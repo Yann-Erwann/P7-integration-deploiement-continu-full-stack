@@ -60,3 +60,10 @@ test('crée une fiche, la modifie et relit les changements après actualisation'
   await expect(first).toHaveValue('Modifié');
   await expect(last).toHaveValue(lastName);
 });
+
+test('renvoie 404 pour les ressources Angular absentes', async ({ request }) => {
+  for (const path of ['/main-introuvable.js', '/styles-introuvable.css', '/assets/introuvable.png']) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(404);
+  }
+});

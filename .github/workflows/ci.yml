@@ -219,10 +219,10 @@ jobs:
             -Dsonar.organization=sonaroken
             -Dsonar.projectKey=Yann-Erwann_P7-integration-deploiement-continu-full-stack
             -Dsonar.scm.revision=${{ github.sha }}
-            -Dsonar.java.binaries=back/build/classes/java/main
-            -Dsonar.java.test.binaries=back/build/classes/java/test
-            -Dsonar.junit.reportPaths=back/build/test-results/test
-            -Dsonar.coverage.jacoco.xmlReportPaths=back/build/reports/jacoco.xml
+            -Dsonar.java.binaries=${{ runner.temp }}/sonar-src/back/build/classes/java/main
+            -Dsonar.java.test.binaries=${{ runner.temp }}/sonar-src/back/build/classes/java/test
+            -Dsonar.junit.reportPaths=${{ runner.temp }}/sonar-src/back/build/test-results/test
+            -Dsonar.coverage.jacoco.xmlReportPaths=${{ runner.temp }}/sonar-src/back/build/reports/jacoco.xml
             -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/reports-front/coverage/microcrm/lcov.info
 
   compose:

@@ -1,6 +1,10 @@
 :80 {
 	root * /app/front
 	encode gzip
-	try_files {path} /index.html
+
+	@navigation not path_regexp \.[^/]+$
+	route @navigation {
+		try_files {path} /index.html
+	}
 	file_server
 }
