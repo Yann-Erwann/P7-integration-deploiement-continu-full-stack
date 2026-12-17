@@ -4,7 +4,6 @@ on:
   push:
     branches: ['**']
   pull_request:
-    branches: [main]
     types: [opened, synchronize, reopened]
   schedule:
     - cron: '0 6 * * 1'
@@ -184,9 +183,14 @@ jobs:
       contents: read
       id-token: write
     if: >-
+      github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
       github.actor != 'dependabot[bot]' &&
-      (github.ref == 'refs/heads/main' ||
-       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+      ((github.event_name == 'push' && !github.event.deleted) ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]') ||
+       ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+        github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -196,9 +200,9 @@ jobs:
           persist-credentials: false
       # JGit ne lit pas encore l’index SHA-256 de ce dépôt.
       - name: Initialiser la copie SHA-1 du scanner
-        run: git init --quiet --object-format=sha1 --initial-branch=main "$RUNNER_TEMP/sonar-src"
-      - name: Conserver l’historique de la révision et de main
-        run: git fast-export --use-done-feature HEAD refs/remotes/origin/main | git -C "$RUNNER_TEMP/sonar-src" fast-import --quiet
+        run: git init --quiet --object-format=sha1 --initial-branch="$GITHUB_REF_NAME" "$RUNNER_TEMP/sonar-src"
+      - name: Conserver l’historique de la révision et de la branche cible
+        run: git fast-export --use-done-feature HEAD "refs/remotes/origin/${GITHUB_BASE_REF:-main}" | git -C "$RUNNER_TEMP/sonar-src" fast-import --quiet
       - run: git -C "$RUNNER_TEMP/sonar-src" checkout --quiet --detach HEAD
       - name: Refuser toute divergence avec les fichiers du checkout
         run: diff -qr --exclude=.git . "$RUNNER_TEMP/sonar-src"
