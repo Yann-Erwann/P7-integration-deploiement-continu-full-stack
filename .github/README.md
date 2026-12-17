@@ -77,6 +77,8 @@ Lors de la [première analyse de main](https://github.com/Yann-Erwann/P7-integra
 
 Seul le scanner lit cette copie. L’option `sonar.scm.revision` identifie le commit GitHub original. Les identifiants internes de la copie ne servent ni aux publications ni aux releases. La détection automatique du projet classe les sources et tests. [sonar-project.properties](../sonar-project.properties) active l’attente du Quality Gate. Le scanner reçoit les chemins absolus des rapports et des classes situés hors des sources pour les retrouver depuis chaque module. Vérifier l’association du rapport avec le SHA GitHub dans SonarQube et réévaluer la copie lorsque JGit acceptera directement cet index.
 
+Les [exclusions du scanner](../sonar-project.properties) écartent les métadonnées Git, le cache Gradle, les classes compilées, le JAR du wrapper et les images PNG identifiées dans les journaux. Les classes restent fournies à l’analyseur Java. Vérifier dans le journal que les rapports sont lus, que les sources Java et TypeScript sont analysées et qu’aucun fichier binaire ne provoque d’erreur d’encodage.
+
 ### Périmètre de la couverture
 
 Sur [60c3ff8](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50032111280), SonarQube a compté le scénario Playwright et la configuration Karma de la CI comme 45 lignes applicatives nouvelles sans couverture. Les tests Jasmine et la configuration Karma du client figuraient aussi dans la mesure globale. Les rapports LCOV et JaCoCo mesurent le code exercé par les tests.
