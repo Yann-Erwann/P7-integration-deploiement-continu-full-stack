@@ -357,8 +357,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Publier les deux images testées
-        run: docker compose push
+      - name: Publier l’image testée de l’API
+        run: docker compose push back || (sleep 5 && docker compose push back)
+      - name: Publier l’image testée du client
+        run: docker compose push front || (sleep 5 && docker compose push front)
       - name: Lire dans GHCR l’empreinte du tag du client
         run: >-
           docker buildx imagetools inspect "$MICROCRM_FRONT_IMAGE"

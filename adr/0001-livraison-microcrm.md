@@ -34,6 +34,8 @@ Le [Dockerfile](../Dockerfile) sépare la compilation Node et JDK 21 des images 
 
 Sur un push validé de `main`, livrer les deux images de la recette sous le même SHA, relire les empreintes distantes et conserver la paire pour la reprise. La release sur tag retenue pour Orion réutilise les artefacts de ce commit. On évite ainsi de reconstruire les livrables lors de la publication.
 
+**Envoi des images à GHCR.** Sur [0ef37d3](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50085623639/job/154420245929), les envois simultanés ont échoué avec `unknown blob`. Seul le tag du client était accessible. La cause exacte reste inconnue. Publier l’API puis le client permet d’isoler chaque échec et évite les envois simultanés de couches communes. Cette séquence peut allonger la livraison. Une seule nouvelle tentative après cinq secondes limite l’attente en cas de panne persistante. La publication des deux tags reste non atomique. Seul le contrôle des deux images téléchargées par empreinte autorise la création de `delivery`.
+
 ## Versionnement commun
 
 La mission prévoit la détection des tags et recommande SemVer. Un numéro choisi à la main ne tient pas automatiquement compte des changements depuis la dernière version. Pour la stable, le responsable lance [release.yml](../.github/workflows/release.yml) sur `main` après recette. [semantic-release](../.github/release/.releaserc.json) calcule la version à partir des commits, crée le tag et publie les quatre fichiers dans le même job. Les titres seuls distinguent correctif (`fix` ou `perf`), ajout compatible (`feat`) et rupture (`feat(breaking)`). Un changement documentaire isolé ne déclenche aucune nouvelle version.
