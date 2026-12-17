@@ -62,6 +62,12 @@ Lors de la [première analyse de main](https://github.com/Yann-Erwann/P7-integra
 
 Seul le scanner lit cette copie. L’option `sonar.scm.revision` identifie le commit GitHub original. Les identifiants internes de la copie ne servent ni aux publications ni aux releases. La détection automatique du projet classe les sources et tests. [sonar-project.properties](../sonar-project.properties) active l’attente du Quality Gate. Le scanner reçoit les chemins absolus des rapports et des classes situés hors des sources pour les retrouver depuis chaque module. Vérifier l’association du rapport avec le SHA GitHub dans SonarQube et réévaluer la copie lorsque JGit acceptera directement cet index.
 
+### Périmètre de la couverture
+
+Sur [60c3ff8](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50032111280), SonarQube a compté le scénario Playwright et la configuration Karma de la CI comme 45 lignes applicatives nouvelles sans couverture. Les tests Jasmine et la configuration Karma du client figuraient aussi dans la mesure globale. Les rapports LCOV et JaCoCo mesurent le code exercé par les tests.
+
+Le [périmètre de couverture](https://docs.sonarsource.com/sonarqube-cloud/managing-your-projects/project-analysis/setting-analysis-scope/exclude-from-coverage-duplication) retire uniquement les fichiers `*.spec.ts`, `karma.conf.js` et `karma.conf.cjs` du calcul. Ces fichiers restent soumis à l’analyse statique. Les seuils de qualité sont inchangés. Pour comparer deux révisions, contrôler les lignes couvertes et le périmètre avant d’attribuer une hausse du pourcentage à des tests supplémentaires.
+
 ### Choix des outils
 
 Les actions sont fixées à des SHA complets. Checkout récupère l’historique pour Sonar. Setup Node et Setup Java sélectionnent les versions indépendamment de l’image du runner. Le cache npm suit le verrou. Setup Gradle contrôle le wrapper et gère le cache des dépendances. Les actions d’artefacts relient les jobs sans partager de répertoire de travail. Node 20.20.2 assure la compatibilité avec Angular 17 du dépôt. Prévoir leur migration conjointe.
