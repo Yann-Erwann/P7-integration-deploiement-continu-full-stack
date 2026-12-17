@@ -43,11 +43,13 @@ git archive HEAD front back .github/scripts/tests | tar -x -C "$recette"
 
 ### Connecter SonarQube Cloud
 
-1. Importer le dépôt GitHub dans SonarQube Cloud, sélectionner l’analyse par GitHub Actions et désactiver l’analyse automatique du même projet. La configuration vise la région européenne.
-2. Dans **Settings → Secrets and variables → Actions**, créer les deux variables de dépôt `SONAR_ORGANIZATION` et `SONAR_PROJECT_KEY` à partir des clés du projet. Enregistrer `SONAR_TOKEN` comme secret du dépôt. Limiter ses droits à l’analyse. Ne jamais coller sa valeur dans le YAML ou les journaux.
-3. Vérifier la première analyse de `main` puis celle d’une PR. [sonar-project.properties](../sonar-project.properties) sépare les sources et les tests. L’analyse requiert les rapports de la même exécution. Une mesure absente reste inconnue. Vérifier l’import dans l’interface avant d’interpréter un pourcentage.
+1. Vérifier la liaison entre le dépôt GitHub et [MicroCRM dans SonarQube Cloud](https://sonarcloud.io/project/overview?id=Yann-Erwann_P7-integration-deploiement-continu-full-stack). Le fichier [sonar-project.properties](../sonar-project.properties) fixe l’organisation `sonaroken` et la clé publique du projet commun aux deux composants.
+2. Dans les paramètres de l’organisation SonarQube Cloud, activer **Secretless analysis for GitHub Actions**. Dans le projet, sélectionner l’analyse par GitHub Actions et désactiver l’analyse automatique pour éviter deux analyses concurrentes.
+3. Vérifier la première analyse de `main` puis celle d’une PR interne. Comparer les révisions, la couverture Java et TypeScript et le résultat du Quality Gate. Une mesure absente reste inconnue.
 
-Une branche ordinaire utilise les tests sans jeton. L’analyse est également écartée pour les forks et Dependabot. Sur les événements qui l’exigent, le manque d’un paramètre et le refus du Quality Gate font échouer le job. La protection des fusions dépend des règles de branche configurées dans GitHub.
+Seul le job Sonar peut demander une identité GitHub avec `id-token: write`. L’[action d’authentification OIDC](https://github.com/SonarSource/sonarqube-auth-action/tree/v1.2.0) échange cette identité contre un jeton temporaire limité au projet. Seule l’étape de scan reçoit ce jeton dans `SONAR_TOKEN`. Il n’y a aucune variable ni aucun secret Sonar à créer dans GitHub. Le cache ne contient que les analyseurs de `~/.sonar/cache`.
+
+Les push sur une branche de travail, les contributions de forks et Dependabot exécutent les tests sans obtenir ce jeton. Sur les événements qui exigent Sonar, un échec d’authentification, des rapports manquants ou un refus du Quality Gate bloquent la livraison. La protection des fusions dépend des règles de branche configurées dans GitHub.
 
 ### Choix des outils
 

@@ -22,7 +22,9 @@ La cible de livraison retenue est GitHub Container Registry (GHCR). Une installa
 
 Les risques prioritaires du [Top 10 OWASP 2025](https://owasp.org/Top10/2025/) sont les accès non autorisés aux fiches, les erreurs de configuration et les dépendances vulnérables. Limiter les ports à la boucle locale. Réserver la recette aux données fictives. Avant toute exposition distante, contrôler les droits de lecture et d’écriture, les origines CORS et la conservation des données. Examiner les vulnérabilités, points sensibles, duplications et défauts de maintenabilité dans SonarQube. Vérifier séparément les dépendances et le contenu des images. Traiter les vulnérabilités critiques applicables avant diffusion.
 
-Limiter les droits GitHub à la lecture par défaut. Réserver le jeton Sonar à l’analyse, l’écriture des paquets à la publication et celle du dépôt à la création de release. Épingler les actions par empreinte. Écarter les secrets, les journaux bruts de fiches et les fichiers d’environnement des rapports. Une personne doit relire les alertes, la portée des droits et le choix de version avant de créer le tag.
+Limiter les droits GitHub à la lecture par défaut. Réserver l’écriture des paquets à la publication et celle du dépôt à la création de release. Épingler les actions par empreinte. Écarter les secrets, les journaux bruts de fiches et les fichiers d’environnement des rapports. Une personne doit relire les alertes, la portée des droits et le choix de version avant de créer le tag.
+
+**Authentification SonarQube.** Un secret permanent nécessiterait une rotation et un responsable. La liaison GitHub du projet permet de retenir [OpenID Connect](https://github.com/SonarSource/sonarqube-auth-action/tree/v1.2.0). Le job Sonar est seul habilité à demander une identité GitHub. Le scanner reçoit un jeton temporaire limité au projet. Vérifier l’activation de l’analyse sans secret dans l’organisation Sonar, puis le résultat de l’échange et la révision analysée sur `main`.
 
 ## Conteneurisation et livraison
 

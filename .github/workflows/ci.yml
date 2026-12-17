@@ -5,6 +5,7 @@ on:
     branches: ['**']
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened]
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
@@ -123,6 +124,9 @@ jobs:
   sonar:
     name: SonarQube Cloud
     needs: [front, back]
+    permissions:
+      contents: read
+      id-token: write
     if: >-
       github.actor != 'dependabot[bot]' &&
       (github.ref == 'refs/heads/main' ||
@@ -138,26 +142,26 @@ jobs:
         with:
           pattern: reports-*
           path: .analysis
-      - name: Vérifier les entrées de l’analyse
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
-          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+      - name: Vérifier les rapports et les classes de la révision
         run: |
-          : "${SONAR_TOKEN:?Secret Actions SONAR_TOKEN absent}"
-          : "${SONAR_ORGANIZATION:?Variable Actions SONAR_ORGANIZATION absente}"
-          : "${SONAR_PROJECT_KEY:?Variable Actions SONAR_PROJECT_KEY absente}"
           test -s .analysis/reports-front/coverage/microcrm/lcov.info
           test -s .analysis/reports-back/reports/jacoco/test/jacocoTestReport.xml
-          test -d .analysis/reports-back/classes/java/main
+          test -s .analysis/reports-back/classes/java/main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class
+      - name: Réutiliser les analyseurs SonarQube
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar-${{ hashFiles('sonar-project.properties', '.github/workflows/ci.yml') }}
+          restore-keys: ${{ runner.os }}-sonar-
+      - name: Obtenir un jeton temporaire pour MicroCRM
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+        with:
+          export-env: 'false'
       - name: Analyser le code et attendre le Quality Gate
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          args: >-
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
 
   compose:
     name: Recette Compose
