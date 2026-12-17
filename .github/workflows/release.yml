@@ -1,0 +1,72 @@
+name: MicroCRM Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    name: Retrouver la livraison validée sur main
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+      prerelease: ${{ steps.find.outputs.prerelease }}
+      revision: ${{ steps.find.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release/prepare-release.sh
+
+  release:
+    name: Publier le JAR et le client Angular
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Récupérer les artefacts du push validé
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ needs.verify.outputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: '{api,client,delivery}'
+          merge-multiple: true
+      - name: Vérifier les fichiers et produire les empreintes
+        run: |
+          test -s images.env
+          grep -Eq '^MICROCRM_FRONT_IMAGE=ghcr.io/.+/microcrm-front@sha256:[0-9a-f]{64}$' images.env
+          grep -Eq '^MICROCRM_BACK_IMAGE=ghcr.io/.+/microcrm-back@sha256:[0-9a-f]{64}$' images.env
+          unzip -tq microcrm-front.zip
+          unzip -tq microcrm-front.zip index.html
+          unzip -tq microcrm-back.jar
+          unzip -tq microcrm-back.jar 'BOOT-INF/classes/*/MicroCRMApplication.class'
+          sha256sum microcrm-back.jar microcrm-front.zip images.env > SHA256SUMS
+      - name: Créer la release et ses notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+          REVISION: ${{ needs.verify.outputs.revision }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)"
+          if [[ "$current" != "$REVISION" ]]; then
+            echo "::error::Le tag a changé depuis la validation de la livraison"
+            exit 1
+          fi
+          options=(--verify-tag --generate-notes --title "MicroCRM $GITHUB_REF_NAME")
+          if [[ "$PRERELEASE" == true ]]; then
+            options+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${options[@]}" \
+            microcrm-back.jar microcrm-front.zip images.env SHA256SUMS

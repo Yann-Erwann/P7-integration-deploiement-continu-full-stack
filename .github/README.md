@@ -88,3 +88,11 @@ docker compose --env-file ./images.env -f docker-compose.yml -f docker-compose.i
 ```
 
 Rejouer le parcours navigateur. Pour revenir à la version précédente, utiliser sa révision et son fichier d’empreintes sur une cible compatible. La restauration des images ne récupère pas les fiches perdues. Consigner séparément la publication au registre et toute mise en service effective.
+
+## Release GitHub sur tag
+
+Une personne choisit une révision déjà livrée par un push de `main`. Créer d’abord un tag d’essai, par exemple `v1.0.0-rc.1`, puis le tag stable `v1.0.0` après validation. Incrémenter le premier nombre pour une rupture de compatibilité, le deuxième pour une fonctionnalité compatible et le troisième pour un correctif compatible. Le tag versionne la livraison commune sans réécrire les versions de développement des deux composants. Aucune branche de version ni préversion par commit n’est nécessaire.
+
+Le [workflow de release](workflows/release.yml) réagit aux tags commençant par `v`. [prepare-release.sh](scripts/release/prepare-release.sh) valide le format et recherche un premier passage réussi de la CI sur le même commit de `main`. Il écarte les relances de diagnostic. Le job suivant télécharge `api`, `client` et `delivery` de cette exécution. Il contrôle les archives et les deux références GHCR. Une preuve absente ou expirée bloque la release. Créer le tag pendant les 30 jours de conservation.
+
+Seul le job final peut écrire dans les releases. La commande `gh release create` vérifie la présence du tag, génère les notes et joint `microcrm-back.jar`, `microcrm-front.zip`, `images.env` et `SHA256SUMS`. Une préversion est marquée comme telle dans GitHub. Vérifier les fichiers téléchargés avec `sha256sum --check SHA256SUMS`. Démarrer le JAR avec Java 21 et servir le contenu décompressé du ZIP avec Caddy en utilisant [la configuration du projet](../misc/docker/Caddyfile). Rejouer le test de recette sur ces deux services isolés avant de valider la version stable.
