@@ -81,8 +81,8 @@ Contrôler les trois lignes de succès SHA-256 et rejouer le parcours navigateur
 ## Passer d’une candidate à la stable
 
 - [La règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) impose une PR à jour, les discussions résolues et quatre contrôles GitHub Actions. Le travail en solo reste possible sans approbation obligatoire. Vérifier les résultats **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance.
-- Une fois la livraison validée, pousser un tag SemVer tel que `v1.0.0-rc.1` sur ce SHA. [Les tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) ne peuvent plus être déplacés ni supprimés. Une correction nécessite une nouvelle candidate.
-- [MicroCRM Release](.github/workflows/release.yml) crée une préversion GitHub avec les quatre fichiers. Après recette, la promotion se lance séparément sur `main` avec le champ `candidate`. Le workflow vérifie le commit, les fichiers et la concordance avec la version calculée par `semantic-release`. Voir la [procédure détaillée](.github/README.md#release-github-sur-tag).
+- Une candidate est créée uniquement pour une révision livrée de `main` choisie pour la recette, sans branche par version. Le push du tag `vX.Y.Z-rc.N` déclenche le contrôle du numéro par `semver` et `semantic-release`, puis la publication des quatre fichiers de la préversion. [Les tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) ne peuvent plus être déplacés ni supprimés. Une correction nécessite une nouvelle candidate.
+- Après validation humaine, le push du tag `vX.Y.Z` sur le même commit déclenche la publication stable. [MicroCRM Release](.github/workflows/release.yml) exige une préversion réussie et vérifie les quatre fichiers. Le lancement manuel de la promotion sur `main` crée lui-même le tag stable. Utiliser un seul déclencheur par version. Voir la [procédure détaillée](.github/README.md#release-github-sur-tag).
 
 ## Aperçu
 
