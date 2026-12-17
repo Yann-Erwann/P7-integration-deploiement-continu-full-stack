@@ -19,7 +19,7 @@ Pour cette variante, Orion doit valider une perte maximale de 24 h (RPO) et un r
 ## 2. Constituer un lot de livraison
 
 1. Relever le SHA complet, l’identifiant du run et le numéro de tentative réussie du [workflow CI](.github/workflows/ci.yml) sur `main`. Retenir une version dont les deux images ont été vérifiées. Pour un retour à la stable, écarter les candidates.
-2. Extraire dans un même dossier privé et vide, hors Git, **application** (`microcrm-back.jar`, `microcrm-front.zip`) et **delivery-N** (`images.env`, `SHA256SUMS`, où N est la tentative de livraison). Ces quatre fichiers sont aussi les pièces d’une release publiée. Contrôler que le manifeste reçu de la source autorisée couvre les trois fichiers.
+2. Extraire dans un même dossier privé et vide, hors Git, **application** (`microcrm-back.jar`, `microcrm-front.zip`) et **delivery-N** (`images.env`, `SHA256SUMS`, où N est la tentative de livraison). Ces quatre fichiers sont aussi joints à la release stable. Une candidate peut ne contenir que les archives et leurs sommes. Contrôler que le manifeste reçu de la source autorisée couvre les trois fichiers.
 3. Depuis la racine du dépôt, définir `LOT` avec le chemin absolu de ce dossier et `SHA` avec le commit retenu. Vérifier que les fichiers versionnés sélectionnés ne contiennent aucun secret. Exécuter dans un terminal dédié et arrêter à la première erreur.
 
 ```bash

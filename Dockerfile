@@ -9,7 +9,7 @@ FROM eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f22
 WORKDIR /src
 COPY back/ ./
 RUN --mount=type=cache,target=/root/.gradle \
-    sh gradlew --no-daemon test bootJar && cp build/libs/*.jar /src/microcrm.jar
+    sh gradlew --no-daemon bootJar && cp build/libs/*.jar /src/microcrm.jar
 
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS front
 ENV XDG_CONFIG_HOME=/tmp/config XDG_DATA_HOME=/tmp/data

@@ -1,5 +1,8 @@
 {
-  "branches": ["main"],
+  "branches": [
+    "main",
+    { "name": "rc", "prerelease": true, "channel": false }
+  ],
   "tagFormat": "v${version}",
   "plugins": [
     ["@semantic-release/commit-analyzer", {
@@ -8,19 +11,11 @@
       ]
     }],
     "@semantic-release/release-notes-generator",
-    ["@semantic-release/exec", {
-      "verifyReleaseCmd": "test \"$CANDIDATE_BASE\" = 'v${nextRelease.version}'"
-    }],
     ["@semantic-release/github", {
       "successCommentCondition": false,
       "failCommentCondition": false,
       "releasedLabels": false,
-      "assets": [
-        "microcrm-back.jar",
-        "microcrm-front.zip",
-        "images.env",
-        "SHA256SUMS"
-      ]
+      "assets": ["dist/{microcrm-back.jar,microcrm-front.zip,images.env,SHA256SUMS}"]
     }]
   ]
 }

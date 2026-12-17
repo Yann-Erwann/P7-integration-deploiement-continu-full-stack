@@ -12,6 +12,8 @@ MicroCRM permet de retrouver les membres d’une organisation, de créer une fic
 
 Depuis la racine, sur un poste de test avec Docker et Compose, réserver les ports 4200 et 8080. Vérifier que le projet Compose `microcrm` est disponible. La construction locale utilise les sources du dépôt.
 
+La recette sur Debian 13 utilise Docker Engine 29.9.1 et le module Compose 5.6.0. Docker Desktop, cité dans les prérequis, n’est pas installé sur ce poste. Les commandes ci-dessous construisent et lancent MicroCRM. Pour vérifier le code avant un lancement local, exécuter les tests de la section suivante sur une copie.
+
 ```bash
 docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up --build -d --wait
@@ -24,14 +26,14 @@ Ouvrir [MicroCRM](http://localhost:4200). Caddy sert le site en HTTP sur le port
 
 ## Développer et tester sans Docker
 
-Utiliser Java 21, Node.js 20.20.2, npm 10 et Chromium ou Chrome. Le wrapper Gradle 8.14.8 compile les sources de niveau Java 17. Les commandes Linux suivantes supposent que les versions sont disponibles dans `mise`. Depuis la racine, extraire une copie du commit courant.
+Utiliser Java 21, Node.js 20.20.2, npm 10 et Chromium ou Chrome. Le wrapper Gradle 8.14.8 compile les sources de niveau Java 17. La mission cite Maven. L’API fournie contient [build.gradle](back/build.gradle) et le wrapper Gradle, sans `pom.xml`. Maven Central est le dépôt de dépendances de Gradle. Les commandes Linux suivantes supposent que les versions sont disponibles dans `mise`. Depuis la racine, extraire une copie du commit courant.
 
 ```bash
 recette="$(mktemp -d)"
 git archive HEAD | tar -x -C "$recette"
 printf '%s\n' "$recette"
 cd "$recette/back"
-mise exec java@21 -- sh gradlew test bootJar
+mise exec java@21 -- sh gradlew test && mise exec java@21 -- sh gradlew bootJar
 mise exec java@21 -- java -jar build/libs/microcrm-0.0.1-SNAPSHOT.jar
 ```
 
@@ -64,7 +66,7 @@ Si seule la publication est relancée, `delivery-2` peut provenir de `tested-ima
 
 ### Contrôler et démarrer une livraison sans reconstruire
 
-Extraire `application` et le bon `delivery-N` dans un même dossier vide hors du dépôt. Les quatre fichiers sont aussi disponibles sur une release. Avec la révision Git correspondante et les droits de lecture GHCR, définir `LOT` avec le chemin absolu de ce dossier. Depuis la racine, sur une instance de recette isolée et des ports libres, exécuter dans un terminal dédié.
+Extraire `application` et le bon `delivery-N` dans un même dossier vide hors du dépôt. Les quatre fichiers sont aussi disponibles sur une release stable. Avec la révision Git correspondante et les droits de lecture GHCR, définir `LOT` avec le chemin absolu de ce dossier. Depuis la racine, sur une instance de recette isolée et des ports libres, exécuter dans un terminal dédié.
 
 ```bash
 set -eu
@@ -79,8 +81,8 @@ Contrôler les trois lignes de succès SHA-256 et rejouer le parcours navigateur
 ## Passer d’une candidate à la stable
 
 - [La règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) impose une PR à jour, les discussions résolues et quatre contrôles GitHub Actions. Le travail en solo reste possible sans approbation obligatoire. Vérifier les résultats **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance.
-- Une fois la livraison validée, pousser un tag SemVer tel que `v1.0.0-rc.1` sur ce SHA. [Les tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) ne peuvent plus être déplacés ni supprimés. Une correction nécessite une nouvelle candidate.
-- [MicroCRM Release](.github/workflows/release.yml) crée une préversion GitHub avec les quatre fichiers. Après recette, la promotion se lance séparément sur `main` avec le champ `candidate`. Le workflow vérifie le commit, les fichiers et la concordance avec la version calculée par `semantic-release`. Voir la [procédure détaillée](.github/README.md#release-github-sur-tag).
+- Un push sur `rc` lance les contrôles. Pour un changement publiable, `semantic-release` crée le tag `vX.Y.Z-rc.N` et la préversion GitHub avec le JAR, le ZIP Angular et `SHA256SUMS`. Vérifier ces fichiers puis tester le CRM.
+- Après recette, fusionner la PR `rc` vers `main` avec **Create a merge commit** pour garder l’historique. Après validation de la CI et livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) exige les mêmes sources que la candidate publiée. L’outil crée le tag stable `vX.Y.Z` et publie les fichiers testés sur `main`, avec `images.env`. Le workflow vérifie le tag et les empreintes. Les [tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) restent protégés. Voir la [procédure SemVer](.github/README.md#release-github-sur-tag).
 
 ## Aperçu
 

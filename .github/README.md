@@ -12,7 +12,7 @@ Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Ac
 | --- | --- | --- |
 | Angular | Depuis `front/`, `npm ci` applique le verrou et `npm test` lance Jasmine une fois sous Chrome. | `reports-front` contient les cas Jasmine en XML JUnit, le HTML et LCOV. |
 | Spring Boot | Depuis `back/`, le wrapper Gradle 8.14.8 exécute `test` avec l’agent JaCoCo. La CLI génère les rapports. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. |
-| Recette Compose | Le Dockerfile exécute `npm run build` et `sh gradlew test bootJar`. Playwright contrôle le CRM, Trivy analyse les images et le verrou. | `application` contient `microcrm-back.jar` et `microcrm-front.zip` issus des conteneurs testés. Les rapports Trivy sont dans `security`. |
+| Recette Compose | Le Dockerfile exécute `npm run build` et `sh gradlew --no-daemon bootJar`. Playwright contrôle le CRM, Trivy analyse les images et le verrou. | `application` contient `microcrm-back.jar` et `microcrm-front.zip` issus des conteneurs testés. Les rapports Trivy sont dans `security`. |
 | SonarQube Cloud | Sur `main` et les PR internes vers `main`, le scanner importe les classes et rapports des deux jobs. Les autres branches nécessitent [une offre compatible](#connecter-sonarqube-cloud). | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
 
 La [recette initiale](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50033189855) a bloqué la livraison sur huit alertes critiques de Tomcat et une de Spring Web MVC. Spring Boot 4.2.0 fournit les versions corrigées de ces deux composants. Le [wrapper Gradle](../back/gradle/wrapper/gradle-wrapper.properties) vérifie la somme SHA-256 de la distribution. Le test de recherche par courriel utilise le module de test JPA de Spring Boot 4.
@@ -47,7 +47,11 @@ mise exec java@21 -- java -jar ../lib/jacococli.jar report ../jacoco.exec --clas
 mise exec java@21 -- sh gradlew --no-daemon bootJar
 ```
 
-La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report) lit les deux suites au même format. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
+La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report/blob/a16be3a69023e9bd7e748ede768b3282ea7b30ce/README.md) lit les deux suites au même format. Les [ancres YAML de GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases) partagent les étapes `read-tests` et `check-tests`. Chaque job déclare sa suite, le chemin du rapport et le nombre minimal de succès. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
+
+Le job Spring Boot exécute une seule fois les deux tests avec JaCoCo. La dépendance `needs: [front, back]` de la recette interdit le build des images en cas d’échec. La cible Docker `back-build` assemble donc uniquement le JAR. Lors d’un lancement local hors CI, exécuter les tests ci-dessus avant le build pour obtenir la même validation.
+
+**Contrôle du calendrier.** Dans [l’historique des exécutions planifiées](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/workflows/ci.yml?query=event%3Aschedule), vérifier l’événement `schedule`, la révision de `main`, les rapports des tests et les résultats de Sonar et de Compose. Le job de publication doit être ignoré. Une exécution manuelle ne prouve pas le déclenchement du lundi.
 
 ### Connecter SonarQube Cloud
 
@@ -78,7 +82,7 @@ Lors de la [première analyse de main](https://github.com/Yann-Erwann/P7-integra
 
 Seul le scanner lit cette copie. L’option `sonar.scm.revision` identifie le commit GitHub original. Les identifiants internes de la copie ne servent ni aux publications ni aux releases. Vérifier l’association du rapport avec le SHA GitHub dans SonarQube et réévaluer la copie lorsque JGit acceptera directement cet index.
 
-Après comparaison des sources, le job restaure les classes de `reports-back` sous `sonar-src/back/build/classes/java/{main,test}`. L’[autoconfiguration du scanner](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/scanners/sonarscanner-cli#scanner-cli-automatic-configuration) retrouve ainsi la sortie Gradle de la révision testée. Le job vérifie la présence de classes de production et de test avant le scan. JUnit, JaCoCo et LCOV restent dans le répertoire temporaire `analysis`.
+Après comparaison des sources, [Download Artifact](https://docs.github.com/en/actions/tutorials/store-and-share-data) récupère séparément les deux rapports de cette exécution. Une archive absente ou une empreinte incorrecte arrête le job. L’action extrait `reports-back` directement dans `sonar-src/back/build`. L’[autoconfiguration du scanner](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/scanners/sonarscanner-cli#scanner-cli-automatic-configuration) y retrouve les classes Gradle. Les chemins JUnit et JaCoCo sont relatifs à la racine d’analyse `sonar-src`. LCOV reste dans `$RUNNER_TEMP/reports-front/coverage/microcrm/lcov.info`. Avant le scan, le job vérifie les deux rapports de couverture et les classes de production et de test.
 
 Les [exclusions du scanner](../sonar-project.properties) écartent les métadonnées Git, le cache Gradle, les classes compilées, le JAR du wrapper et les images PNG identifiées dans les journaux. Les classes restent fournies à l’analyseur Java. Vérifier dans le journal que les rapports sont lus, que les sources Java et TypeScript sont analysées et qu’aucun fichier binaire ne provoque d’erreur d’encodage.
 
@@ -96,7 +100,7 @@ Références consultées le 17 décembre 2026 · [Compatibilité Angular](https:
 
 ## Recette et publication des images
 
-Après les deux suites de tests, la recette Compose et l’analyse Sonar autorisée peuvent avancer en parallèle. Le navigateur fournit ainsi un diagnostic même si Sonar est indisponible. Le job **Livraison GHCR** dépend des deux réussites. Les lancements via Run workflow, pull requests et branches de travail n’ont aucun effet sur le registre.
+Après les deux suites de tests, la recette Compose et l’analyse Sonar autorisée peuvent avancer en parallèle. Le navigateur fournit ainsi un diagnostic même si Sonar est indisponible. Le job **Livraison GHCR** dépend des deux réussites. La condition commune `publish-main` réserve l’export, le transfert et la publication des images aux push sur `main` du dépôt Orion, hors suppressions de branche et Dependabot.
 
 1. Le job **Recette Compose** extrait le commit dans un répertoire temporaire. [docker-compose.yml](../docker-compose.yml) définit les cibles du [Dockerfile](../Dockerfile), les ports et les sondes. [docker-compose.images.yml](../docker-compose.images.yml) ajoute les noms et les étiquettes de révision. `docker compose build` construit la paire. `up --no-build --pull never --wait` attend les deux services sans remplacer les images.
 2. [Les deux tests Playwright](../tests/browser/microcrm.spec.ts) vérifient dans Chrome la relation depuis l’organisation, les requêtes POST et PUT et la relecture après actualisation. Le second ajoute une fiche fictive dans l’instance de recette. Une erreur HTTP, une destination inattendue ou une donnée incohérente arrête le job. Seule la recette éphémère du runner est arrêtée.
@@ -150,24 +154,33 @@ Rejouer le parcours navigateur. Pour revenir à la version précédente, utilise
 
 ## Release GitHub sur tag
 
-Le [workflow de release](workflows/release.yml) versionne ensemble le JAR et le site Angular. Le numéro identifie la livraison de MicroCRM. Les versions de développement de [Spring Boot](../back/build.gradle) et du [client](../front/package.json) restent inchangées.
+La [CI](workflows/ci.yml) appelle [release.yml](workflows/release.yml) dans la même exécution GitHub Actions. Le job hérite de la branche et du SHA du push. Seuls les push sur `rc` et `main` du dépôt Orion sont éligibles, hors suppressions de branches et Dependabot. Les PR, le contrôle du lundi et les exécutions manuelles ne publient rien.
 
-### Choisir une version
+### De la candidate à la stable
 
-La [configuration de semantic-release](release/.releaserc.json) applique [SemVer](https://semver.org/lang/fr/) aux titres des commits depuis la dernière version stable. Le changement le plus important l’emporte. Avec un titre seul, le scope réservé `breaking` rend une rupture explicite.
+1. **Préparer la candidate.** Intégrer les changements destinés à la recette dans la branche durable `rc`, à jour de `main`. À sa première création, partir de la révision à tester, avec l’historique de `main`. Aucun tag manuel ni branche par version. Le push lance les tests Angular, Java, Compose et Trivy. Si Sonar est activé pour les branches secondaires, son succès est aussi exigé.
+2. **Tester la préversion.** Pour un changement publiable, [semantic-release](https://semantic-release.org/recipes/release-workflow/pre-releases/) crée `vX.Y.Z-rc.N`. Télécharger `microcrm-back.jar`, `microcrm-front.zip` et `SHA256SUMS`. Exécuter `sha256sum --check SHA256SUMS`, lancer le JAR sous Java 21 et servir le site extrait avec [Caddy](../misc/docker/Caddyfile). Vérifier organisation, création et édition d’une fiche après rechargement. En cas de défaut, intégrer la correction sur `rc` et tester la nouvelle candidate.
+3. **Promouvoir.** Après recette humaine et validation des contrôles de la PR `rc` vers `main`, utiliser **Create a merge commit**. Ce mode conserve les commits analysés et le tag de la candidate dans l’historique. Un squash ou un rebase peut perdre cette filiation. La CI de `main` rejoue les contrôles, exige le Quality Gate Sonar et publie les deux images dans GHCR.
+4. **Vérifier la stable.** Le workflow recherche la candidate de numéro le plus élevé intégrée à `main`. En son absence ou si son arbre Git diffère, la livraison s’arrête à GHCR. Un brouillon ou une préversion introuvable bloque la promotion. Sur des sources identiques, semantic-release calcule la stable et publie le lot de la CI de `main`. Le fichier `images.env` de `delivery-N` complète les trois fichiers. Suivre la [vérification par empreinte](#vérifier-une-livraison).
 
-| Exemple de titre | Version à partir de `v1.2.3` |
-| --- | --- |
-| `fix(crm): restore contact editing` ou un gain mesuré avec `perf` | `v1.2.4` pour un correctif compatible |
-| `feat(crm): filter contacts by organization` | `v1.3.0` pour une fonctionnalité compatible |
-| `feat(breaking): replace the contact identifier format` | `v2.0.0` pour une rupture de compatibilité |
-| Uniquement des commits `ci`, `docs` ou `test` | Aucune version stable supplémentaire |
+Chaque version utilise les archives de sa propre recette. Le commit de fusion et les horodatages des archives peuvent changer. Vérifier le manifeste livré avec chaque version. Les tags `v*` sont protégés contre le déplacement et la suppression.
 
-### Déclencher et vérifier une publication
+### Version et compatibilité
 
-1. Choisir un commit livré sur `main`. Dans les 30 jours, vérifier que les artefacts `application` et `delivery-N` sont disponibles pour le push réussi de ce SHA. Le workflow sélectionne son numéro de tentative. Une exécution de branche secondaire, une PR ou un diagnostic manuel ne suffit pas.
-2. **Créer la candidate.** Après avoir vérifié le SHA complet, utiliser par exemple `git tag v1.0.0-rc.1 "$SHA"` puis `git push origin refs/tags/v1.0.0-rc.1`. Les tags `v*` sont protégés contre le déplacement et la suppression. [semver](https://github.com/npm/node-semver) contrôle la version et la politique locale exige le suffixe `-rc.N` avec N positif. Le workflow vérifie le tag distant, le SHA, les trois sommes, les deux références GHCR et les points d’entrée des archives. [GH Release](https://github.com/softprops/action-gh-release) publie la préversion et ses fichiers.
-3. **Vérifier la candidate.** Télécharger `microcrm-back.jar`, `microcrm-front.zip`, `images.env` et `SHA256SUMS`. Exécuter `sha256sum --check SHA256SUMS`. Sur une instance isolée, démarrer le JAR avec Java 21, extraire le site et le servir avec [Caddy](../misc/docker/Caddyfile). Rejouer la recette navigateur et contrôler la relation, la création et la modification après rechargement. En cas de correction, créer une nouvelle candidate sur le commit livré.
-4. **Promouvoir après validation.** Depuis **Actions → MicroCRM Release → Run workflow**, sélectionner `main` et renseigner le tag dans `candidate`. Le workflow exige une préversion GitHub publiée du même SHA, son manifeste identique et les trois fichiers conformes. [semantic-release](https://github.com/semantic-release/semantic-release) calcule la version. Le [plugin de vérification](https://github.com/semantic-release/exec) compare cette version à la base de la candidate avant création du tag. Le [plugin GitHub](https://github.com/semantic-release/github) joint les quatre fichiers. Le job vérifie ensuite le tag et le statut publié de la stable. Si aucune version n’est due, l’absence du tag attendu fait échouer la promotion.
+Pour MicroCRM, le contrat public couvre les ressources REST `/persons` et `/organizations`, leurs représentations, les relations et les opérations consommées par le client. Appliquer [SemVer 2.0.0](https://semver.org/lang/fr/) à ce contrat. Avant fusion, vérifier que les titres des commits annoncent l’impact réel. La [configuration](release/.releaserc.json) retient l’impact le plus important depuis la dernière version. La règle déclarative `feat(breaking)` signale une rupture avec un titre seul.
 
-Le job utilise Node 26.15.0 et le [verrou dédié](release/package-lock.json). Il ne publie aucun paquet npm. Seul le job final possède `contents: write`. Un tag stable poussé directement ne déclenche aucune publication. Les seules références déclenchant automatiquement ce workflow sont les tags de candidate.
+| Changement depuis 1.2.3 | Exemple de titre | Version stable |
+| --- | --- | --- |
+| Correctif compatible ou optimisation | `fix(crm): restore contact editing` ou `perf(crm): speed up lookups` | `1.2.4` |
+| Ajout compatible ou dépréciation d’une fonctionnalité publique | `feat(crm): filter contacts by organization` | `1.3.0` |
+| Rupture du contrat public | `feat(breaking): replace the contact identifier format` | `2.0.0` |
+| Uniquement de la documentation, des tests ou de la CI | `docs(project): explain the release process` | Aucune nouvelle version |
+
+Le préfixe `v` appartient au tag Git. La version `1.0.0-rc.2` précède `1.0.0`. La candidate historique `v1.0.0-rc.1` n’a pas de note de canal. [`channel: false`](https://semantic-release.org/foundation/workflow-configuration/#channel) conserve le canal par défaut pour reprendre sa numérotation. `prerelease: true` identifie les versions de `rc` comme préversions GitHub.
+
+### Exécution et preuves
+
+- Le checkout complet fournit l’historique et les tags. Sous Node 26.15.0, `npm ci --ignore-scripts` installe les versions du [verrou dédié](release/package-lock.json). Le job récupère `application` et, sur `main`, `delivery-N` de la tentative de livraison. Les archives sont contrôlées avant publication.
+- Les [conditions GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsif) séparent la préparation de la candidate et la promotion. Sur `main`, [Git](https://git-scm.com/docs/git-for-each-ref) fournit le tag de la dernière candidate intégrée et l’empreinte de son arbre. Si les arbres correspondent, `gh release view` vérifie que la préversion est publiée. Sans candidate de même contenu, GitHub Actions ignore les étapes de publication de la stable.
+- La commande [`npx --no-install semantic-release`](https://semantic-release.org/recipes/ci-configurations/github-actions/) s’exécute dans `.github/release`. L’outil détecte les tags existants, analyse les commits, génère les notes, crée le tag et publie les fichiers avec [son plugin GitHub](https://github.com/semantic-release/github). Seul ce job reçoit `contents: write`. Aucune publication npm.
+- Le workflow relit le tag du commit, vérifie le numéro avec `semver`, contrôle le statut GitHub et recalcule les sommes après téléchargement. Un commit sans impact de version peut terminer sans nouveau tag. En cas d’échec après création du tag, vérifier la release et ses fichiers avant toute mise en service. Une relance ne garantit pas la réparation d’une release incomplète.
