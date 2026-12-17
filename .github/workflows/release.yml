@@ -1,12 +1,6 @@
 name: MicroCRM Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      candidate:
-        description: Candidate vérifiée à promouvoir sur main (vX.Y.Z-rc.N)
-        required: true
-        type: string
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
@@ -23,8 +17,7 @@ jobs:
     name: Identifier le push validé sur main
     if: >-
       github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-       (github.event_name == 'push' && github.event.created && !github.event.deleted))
+      github.event.created && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -52,7 +45,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      IS_CANDIDATE: ${{ github.ref_type == 'tag' && contains(github.ref_name, '-rc.') }}
+      IS_CANDIDATE: ${{ contains(github.ref_name, '-rc.') }}
     permissions:
       actions: read
       contents: write
@@ -73,15 +66,14 @@ jobs:
       - name: Rattacher la version à la candidate du même commit de main
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_TAG: ${{ inputs.candidate || github.ref_name }}
         run: |
           test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
-          CANDIDATE_TAG="$REQUESTED_TAG"
-          if [[ "$GITHUB_REF_TYPE" == tag && "$IS_CANDIDATE" == false ]]; then
-            [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            npx --no-install semver "$REQUESTED_TAG"
-            test "$(git rev-parse --verify "refs/tags/$REQUESTED_TAG^{commit}")" = "$GITHUB_SHA"
-            CANDIDATE_TAG=$(git tag --points-at "$GITHUB_SHA" --list "$REQUESTED_TAG-rc.*" --sort=-version:refname | sed -n '1p')
+          CANDIDATE_TAG="$GITHUB_REF_NAME"
+          if [[ "$IS_CANDIDATE" == false ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            npx --no-install semver "$GITHUB_REF_NAME"
+            test "$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+            CANDIDATE_TAG=$(git tag --points-at "$GITHUB_SHA" --list "$GITHUB_REF_NAME-rc.*" --sort=-version:refname | sed -n '1p')
             test -n "$CANDIDATE_TAG" || { echo "::error::Aucune candidate de ce numéro sur ce commit"; exit 1; }
           fi
           [[ "$CANDIDATE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]
@@ -90,7 +82,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$CANDIDATE_TAG" --jq .object.sha |
             grep -Fx "$(git rev-parse --verify "refs/tags/$CANDIDATE_TAG")"
           echo "CANDIDATE_TAG=$CANDIDATE_TAG" >> "$GITHUB_ENV"
-          echo "CANDIDATE_BASE=${CANDIDATE_TAG%-rc.*}" >> "$GITHUB_ENV"
 
       # Après le push du tag stable, semantic-release le compterait déjà comme dernière version.
       - name: Vérifier la prochaine version avec semantic-release avant la préversion
@@ -101,9 +92,13 @@ jobs:
           git switch main
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           GITHUB_REF=refs/heads/main node --input-type=module -e '
+            import { writeFileSync } from "node:fs"
             import release from "semantic-release"
+            import semver from "semver"
             const result = await release({ dryRun: true })
-            if (result?.nextRelease?.gitTag !== process.env.CANDIDATE_BASE) throw Error("Version de candidate non prévue")
+            const stable = semver.inc(process.env.CANDIDATE_TAG, "release")
+            if (result?.nextRelease?.version !== stable) throw Error("Version de candidate non prévue")
+            writeFileSync(process.env.RUNNER_TEMP + "/notes.md", result.nextRelease.notes)
           '
       - name: Récupérer les artefacts du push validé
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -135,45 +130,46 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=100" \
             --jq '.workflow_runs[].head_branch' | grep -Fx "$CANDIDATE_TAG"
           gh release view "$CANDIDATE_TAG" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)' | grep -Fx true
+          gh release view "$CANDIDATE_TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
           gh release download "$CANDIDATE_TAG" --dir "$RUNNER_TEMP/candidate" \
             --pattern microcrm-back.jar --pattern microcrm-front.zip --pattern images.env --pattern SHA256SUMS
           cd "$RUNNER_TEMP/candidate"
           cmp SHA256SUMS "$GITHUB_WORKSPACE/.github/release/SHA256SUMS"
           sha256sum --check SHA256SUMS
 
-      # Le jeton GitHub ne déclenche pas un second workflow pour le tag créé ici.
-      - name: Calculer la version stable, créer le tag et publier avec semantic-release
-        if: github.event_name == 'workflow_dispatch'
+      # Le tag existe déjà. Seul le plugin GitHub de semantic-release publie les fichiers.
+      - name: Publier le tag avec @semantic-release/github
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npx --no-install semantic-release
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs"
+            import { publish } from "@semantic-release/github"
+            import semver from "semver"
+            import config from "./.releaserc.json" with { type: "json" }
 
-      - name: Publier automatiquement la version du tag reçu
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          tag_name: ${{ github.ref_name }}
-          prerelease: ${{ env.IS_CANDIDATE }}
-          make_latest: ${{ env.IS_CANDIDATE == 'false' }}
-          generate_release_notes: true
-          overwrite_files: false
-          fail_on_unmatched_files: true
-          working_directory: .github/release
-          files: |
-            microcrm-back.jar
-            microcrm-front.zip
-            images.env
-            SHA256SUMS
+            const { env } = process
+            const gitTag = env.GITHUB_REF_NAME
+            const version = new semver.SemVer(gitTag)
+            const candidate = version.prerelease.length > 0
+            const notes = readFileSync(env.RUNNER_TEMP + "/notes.md", "utf8")
+            const [, github] = config.plugins.find(plugin => plugin[0] === "@semantic-release/github")
+            await publish(github, {
+              cwd: process.cwd(), env, logger: console,
+              options: { repositoryUrl: env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY },
+              branch: { name: "main", type: candidate ? "prerelease" : "release", main: !candidate },
+              nextRelease: { name: gitTag, gitTag, version: version.version, notes }
+            })
+          '
 
-      - name: Vérifier la version stable publiée et ses quatre fichiers
-        if: env.IS_CANDIDATE == 'false'
+      - name: Vérifier le statut de la release et les quatre fichiers publiés
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse --verify "refs/tags/$CANDIDATE_BASE^{commit}")" = "$GITHUB_SHA"
-          gh release view "$CANDIDATE_BASE" --json isDraft,isPrerelease --jq '(.isPrerelease or .isDraft) | not' | grep -Fx true
-          gh release download "$CANDIDATE_BASE" --dir "$RUNNER_TEMP/stable" \
+          gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease \
+            --jq 'select(.isDraft == false) | .isPrerelease' | grep -Fx "$IS_CANDIDATE"
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/published" \
             --pattern microcrm-back.jar --pattern microcrm-front.zip --pattern images.env --pattern SHA256SUMS
-          cd "$RUNNER_TEMP/stable"
-          cmp SHA256SUMS "$RUNNER_TEMP/candidate/SHA256SUMS"
+          cd "$RUNNER_TEMP/published"
+          cmp SHA256SUMS "$GITHUB_WORKSPACE/.github/release/SHA256SUMS"
           sha256sum --check SHA256SUMS
