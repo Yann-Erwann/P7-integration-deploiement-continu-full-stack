@@ -65,7 +65,9 @@ Si l’organisation passe à une offre couvrant toutes les branches, définir la
 Le fichier [sonar-project.properties](../sonar-project.properties) règle séparément deux [optimisations de SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/incremental-analysis-mechanisms).
 
 - `sonar.java.skipUnchanged=false` demande au moteur Java d’analyser aussi les fichiers inchangés. Chercher `full analysis` dans le journal du scanner pour les sources et les tests.
-- `sonar.sensor.cache.project.enable=false` désactive la réutilisation des résultats d’analyse. Pour JavaScript et TypeScript, vérifier `Sensor cache disabled` et `Hit the cache for 0` sur une PR qui ne modifie aucune source. Le cache GitHub des analyseurs reste utile pour éviter de les télécharger à chaque exécution.
+- `sonar.sensor.cache.project.enable=false` désactive la réutilisation des résultats d’analyse. Pour JavaScript et TypeScript, vérifier `CACHE_DISABLED` et `Hit the cache for 0` sur une PR qui ne modifie aucune source. Le cache GitHub des analyseurs reste utile pour éviter de les télécharger à chaque exécution.
+
+Sur la PR nº 1, sans changement applicatif, le scanner a réutilisé [24 résultats sur 24 avant le réglage](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50055177657/job/154311979011). [Après le réglage](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50055874926/job/154314427504), il a traité les 9 fichiers Java et les 29 fichiers JavaScript, TypeScript et CSS, sans réutiliser de résultat.
 
 La vue PR reste centrée sur les problèmes introduits par les changements. [SonarJS](https://github.com/SonarSource/SonarJS/blob/066c968655a3916193e70509eb5c2d005bbcdec2/docs/sonar-cache.md#analysis-paths-and-limits) peut limiter les règles appliquées aux fichiers inchangés en PR, même sans réutiliser de résultats. Consulter l’analyse de branche pour le bilan global.
 
