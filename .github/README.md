@@ -43,13 +43,19 @@ git archive HEAD front back .github/scripts/tests | tar -x -C "$recette"
 
 ### Connecter SonarQube Cloud
 
-1. Vérifier la liaison entre le dépôt GitHub et [MicroCRM dans SonarQube Cloud](https://sonarcloud.io/project/overview?id=Yann-Erwann_P7-integration-deploiement-continu-full-stack). Le fichier [sonar-project.properties](../sonar-project.properties) fixe l’organisation `sonaroken` et la clé publique du projet commun aux deux composants.
+1. Vérifier la liaison entre le dépôt GitHub et [MicroCRM dans SonarQube Cloud](https://sonarcloud.io/project/overview?id=Yann-Erwann_P7-integration-deploiement-continu-full-stack). Les arguments du [job Sonar](workflows/ci.yml) fixent l’organisation `sonaroken` et la clé publique du projet commun aux deux composants.
 2. Dans les paramètres de l’organisation SonarQube Cloud, activer **Secretless analysis for GitHub Actions**. Dans le projet, sélectionner l’analyse par GitHub Actions et désactiver l’analyse automatique pour éviter deux analyses concurrentes.
 3. Vérifier la première analyse de `main` puis celle d’une PR interne. Comparer les révisions, la couverture Java et TypeScript et le résultat du Quality Gate. Une mesure absente reste inconnue.
 
 Seul le job Sonar peut demander une identité GitHub avec `id-token: write`. L’[action d’authentification OIDC](https://github.com/SonarSource/sonarqube-auth-action/tree/v1.2.0) échange cette identité contre un jeton temporaire limité au projet. Seule l’étape de scan reçoit ce jeton dans `SONAR_TOKEN`. Il n’y a aucune variable ni aucun secret Sonar à créer dans GitHub. Le cache ne contient que les analyseurs de `~/.sonar/cache`.
 
 Les push sur une branche de travail, les contributions de forks et Dependabot exécutent les tests sans obtenir ce jeton. Sur les événements qui exigent Sonar, un échec d’authentification, des rapports manquants ou un refus du Quality Gate bloquent la livraison. La protection des fusions dépend des règles de branche configurées dans GitHub.
+
+### Compatibilité Git du scanner
+
+Lors de la [première analyse de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50027182300/job/154216093997), JGit a refusé l’index SHA-256 avec `Unrecognized extended flags`. Avant le téléchargement des rapports, [prepare-sonar.sh](scripts/security/prepare-sonar.sh) recrée l’historique de la révision et de sa cible en SHA-1 dans le répertoire temporaire du runner. Il compare les chemins et les empreintes SHA-256 des fichiers. Un écart arrête le job.
+
+Seul le scanner lit cette copie. L’option `sonar.scm.revision` identifie le commit GitHub original. Les identifiants internes de la copie ne servent ni aux publications ni aux releases. La détection automatique du projet classe les sources et tests. [sonar-project.properties](../sonar-project.properties) écarte les artefacts de l’indexation et fournit les chemins de couverture. Vérifier l’association du rapport avec le SHA GitHub dans SonarQube et réévaluer la copie lorsque JGit acceptera directement cet index.
 
 ### Choix des outils
 

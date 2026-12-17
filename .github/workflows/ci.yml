@@ -138,11 +138,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Préparer une copie Git compatible avec JGit
+        run: bash .github/scripts/security/prepare-sonar.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: reports-*
-          path: .analysis
+          path: ${{ runner.temp }}/sonar-src/.analysis
       - name: Vérifier les rapports et les classes de la révision
+        working-directory: ${{ runner.temp }}/sonar-src
         run: |
           test -s .analysis/reports-front/coverage/microcrm/lcov.info
           test -s .analysis/reports-back/reports/jacoco/test/jacocoTestReport.xml
@@ -162,6 +165,12 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+        with:
+          projectBaseDir: ${{ runner.temp }}/sonar-src
+          args: >-
+            -Dsonar.organization=sonaroken
+            -Dsonar.projectKey=Yann-Erwann_P7-integration-deploiement-continu-full-stack
+            -Dsonar.scm.revision=${{ github.sha }}
 
   compose:
     name: Recette Compose
