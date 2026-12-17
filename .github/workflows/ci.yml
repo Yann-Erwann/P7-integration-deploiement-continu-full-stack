@@ -214,7 +214,15 @@ jobs:
           path: ${{ runner.temp }}/analysis
       - run: test -s "$RUNNER_TEMP/analysis/reports-front/coverage/microcrm/lcov.info"
       - run: test -s "$RUNNER_TEMP/analysis/reports-back/reports/jacoco.xml"
-      - run: test -s "$RUNNER_TEMP/analysis/reports-back/classes/java/main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class"
+      - name: Restaurer les classes Gradle dans la copie du scanner
+        run: |
+          mkdir "$RUNNER_TEMP/sonar-src/back/build"
+          mv "$RUNNER_TEMP/analysis/reports-back/classes" "$RUNNER_TEMP/sonar-src/back/build/"
+      - name: Vérifier les classes de production et de test
+        working-directory: ${{ runner.temp }}/sonar-src/back/build/classes/java
+        run: |
+          test -s main/com/openclassroom/devops/orion/microcrm/MicroCRMApplication.class
+          test -s test/com/openclassroom/devops/orion/microcrm/MicroCRMApplicationTests.class
       - name: Réutiliser les analyseurs SonarQube
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -236,8 +244,8 @@ jobs:
             -Dsonar.organization=sonaroken
             -Dsonar.projectKey=Yann-Erwann_P7-integration-deploiement-continu-full-stack
             -Dsonar.scm.revision=${{ github.sha }}
-            -Dsonar.java.binaries=${{ runner.temp }}/analysis/reports-back/classes/java/main
-            -Dsonar.java.test.binaries=${{ runner.temp }}/analysis/reports-back/classes/java/test
+            -Dsonar.java.binaries=${{ runner.temp }}/sonar-src/back/build/classes/java/main
+            -Dsonar.java.test.binaries=${{ runner.temp }}/sonar-src/back/build/classes/java/test
             -Dsonar.junit.reportPaths=${{ runner.temp }}/analysis/reports-back/test-results/test
             -Dsonar.coverage.jacoco.xmlReportPaths=${{ runner.temp }}/analysis/reports-back/reports/jacoco.xml
             -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/analysis/reports-front/coverage/microcrm/lcov.info
