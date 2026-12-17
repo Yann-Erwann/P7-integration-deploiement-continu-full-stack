@@ -26,8 +26,13 @@ jobs:
     name: Angular
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      JUNIT_SUITE: Jasmine
+      JUNIT_REPORT: front/test-results/jasmine.xml
+      MIN_TESTS: 8
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -48,23 +53,25 @@ jobs:
         env:
           CHROME_BIN: /usr/bin/google-chrome
         run: npm test -- --code-coverage --karma-config=../tests/angular/karma.conf.cjs
-      - name: Lire les résultats Jasmine
+      - &read-tests
+        name: Lire les résultats ${{ env.JUNIT_SUITE }}
         if: always()
         id: junit
         uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
-          report_paths: ${{ runner.temp }}/front/test-results/jasmine.xml
-          check_name: Jasmine
+          report_paths: ${{ runner.temp }}/${{ env.JUNIT_REPORT }}
+          check_name: ${{ env.JUNIT_SUITE }}
           annotate_only: true
           skip_annotations: true
           require_tests: true
           fail_on_failure: true
           fail_on_parse_error: true
-      - name: Exiger au moins 8 succès et aucun test ignoré
+      - &check-tests
+        name: Exiger au moins ${{ env.MIN_TESTS }} succès et aucun test ignoré
         env:
           PASSED: ${{ steps.junit.outputs.passed }}
           SKIPPED: ${{ steps.junit.outputs.skipped }}
-        run: test "$PASSED" -ge 8 && test "$SKIPPED" -eq 0
+        run: test "$PASSED" -ge "$MIN_TESTS" && test "$SKIPPED" -eq 0
       - name: Vérifier la présence de lignes mesurées
         working-directory: ${{ runner.temp }}/front
         run: grep -q '^DA:' coverage/microcrm/lcov.info
@@ -84,10 +91,12 @@ jobs:
     name: Spring Boot
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      JUNIT_SUITE: JUnit
+      JUNIT_REPORT: back/build/test-results/test/TEST-*.xml
+      MIN_TESTS: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -117,23 +126,8 @@ jobs:
           java -jar "$RUNNER_TEMP/lib/jacococli.jar" report "$RUNNER_TEMP/jacoco.exec"
           --classfiles build/classes/java/main --sourcefiles src/main/java
           --xml build/reports/jacoco.xml --html build/reports/jacoco-html
-      - name: Lire les résultats JUnit
-        if: always()
-        id: junit
-        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
-        with:
-          report_paths: ${{ runner.temp }}/back/build/test-results/test/TEST-*.xml
-          check_name: JUnit
-          annotate_only: true
-          skip_annotations: true
-          require_tests: true
-          fail_on_failure: true
-          fail_on_parse_error: true
-      - name: Exiger au moins 2 succès et aucun test ignoré
-        env:
-          PASSED: ${{ steps.junit.outputs.passed }}
-          SKIPPED: ${{ steps.junit.outputs.skipped }}
-        run: test "$PASSED" -ge 2 && test "$SKIPPED" -eq 0
+      - *read-tests
+      - *check-tests
       - name: Vérifier la présence de lignes mesurées
         working-directory: ${{ runner.temp }}/back
         run: grep -q '<counter type="LINE"' build/reports/jacoco.xml
@@ -233,14 +227,8 @@ jobs:
       attempt: ${{ github.run_attempt }}
     env:
       COMPOSE_PROJECT_NAME: microcrm-ci
-      TRANSFER_IMAGES: >-
-        ${{ github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
-            github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted &&
-            github.actor != 'dependabot[bot]' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20.20.2'
@@ -313,10 +301,13 @@ jobs:
           retention-days: 30
           overwrite: true
       - name: Transmettre les images testées sans les reconstruire
-        if: env.TRANSFER_IMAGES == 'true'
+        if: &publish-main >-
+          github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          !github.event.deleted && github.actor != 'dependabot[bot]'
         run: docker save "$MICROCRM_FRONT_IMAGE" "$MICROCRM_BACK_IMAGE" -o "$RUNNER_TEMP/images.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.TRANSFER_IMAGES == 'true'
+        if: *publish-main
         with:
           name: tested-images-${{ github.run_attempt }}
           path: |
@@ -329,18 +320,14 @@ jobs:
   publish:
     name: Livraison GHCR
     needs: [sonar, compose]
-    if: >-
-      github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    if: *publish-main
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tested-images-${{ needs.compose.outputs.attempt }}

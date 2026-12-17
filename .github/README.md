@@ -47,7 +47,7 @@ mise exec java@21 -- java -jar ../lib/jacococli.jar report ../jacoco.exec --clas
 mise exec java@21 -- sh gradlew --no-daemon bootJar
 ```
 
-La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report) lit les deux suites au même format. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
+La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report/blob/a16be3a69023e9bd7e748ede768b3282ea7b30ce/README.md) lit les deux suites au même format. Les [ancres YAML de GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases) partagent les étapes `read-tests` et `check-tests`. Chaque job déclare sa suite, le chemin du rapport et le nombre minimal de succès. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
 
 Le job Spring Boot exécute une seule fois les deux tests avec JaCoCo. La dépendance `needs: [front, back]` de la recette interdit le build des images en cas d’échec. La cible Docker `back-build` assemble donc uniquement le JAR. Lors d’un lancement local hors CI, exécuter les tests ci-dessus avant le build pour obtenir la même validation.
 
@@ -100,7 +100,7 @@ Références consultées le 17 décembre 2026 · [Compatibilité Angular](https:
 
 ## Recette et publication des images
 
-Après les deux suites de tests, la recette Compose et l’analyse Sonar autorisée peuvent avancer en parallèle. Le navigateur fournit ainsi un diagnostic même si Sonar est indisponible. Le job **Livraison GHCR** dépend des deux réussites. Les lancements via Run workflow, pull requests et branches de travail n’ont aucun effet sur le registre.
+Après les deux suites de tests, la recette Compose et l’analyse Sonar autorisée peuvent avancer en parallèle. Le navigateur fournit ainsi un diagnostic même si Sonar est indisponible. Le job **Livraison GHCR** dépend des deux réussites. La condition commune `publish-main` réserve l’export, le transfert et la publication des images aux push sur `main` du dépôt Orion, hors suppressions de branche et Dependabot.
 
 1. Le job **Recette Compose** extrait le commit dans un répertoire temporaire. [docker-compose.yml](../docker-compose.yml) définit les cibles du [Dockerfile](../Dockerfile), les ports et les sondes. [docker-compose.images.yml](../docker-compose.images.yml) ajoute les noms et les étiquettes de révision. `docker compose build` construit la paire. `up --no-build --pull never --wait` attend les deux services sans remplacer les images.
 2. [Les deux tests Playwright](../tests/browser/microcrm.spec.ts) vérifient dans Chrome la relation depuis l’organisation, les requêtes POST et PUT et la relecture après actualisation. Le second ajoute une fiche fictive dans l’instance de recette. Une erreur HTTP, une destination inattendue ou une donnée incohérente arrête le job. Seule la recette éphémère du runner est arrêtée.
