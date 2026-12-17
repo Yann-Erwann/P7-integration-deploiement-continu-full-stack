@@ -60,7 +60,12 @@ Les contributions de forks et Dependabot exécutent les tests sans jeton Sonar. 
 
 Un push sur une branche liée à une PR ouverte déclenche deux exécutions. Vérifier la révision de la branche pour le push et la cible de comparaison pour la PR. L’[offre SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/administering-sonarcloud/managing-subscription/subscription-plans) doit prendre en charge les branches secondaires et les PR vers ces branches.
 
-Dans [sonar-project.properties](../sonar-project.properties), `sonar.java.skipUnchanged=false` demande au moteur Java de traiter aussi les fichiers inchangés. Le [cache des résultats](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/incremental-analysis-mechanisms) se règle séparément dans SonarQube Cloud. La vue PR reste centrée sur les problèmes introduits par les changements.
+Le fichier [sonar-project.properties](../sonar-project.properties) règle séparément deux [optimisations de SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/incremental-analysis-mechanisms).
+
+- `sonar.java.skipUnchanged=false` demande au moteur Java d’analyser aussi les fichiers inchangés. Chercher `full analysis` dans le journal du scanner pour les sources et les tests.
+- `sonar.sensor.cache.project.enable=false` désactive la réutilisation des résultats d’analyse. Pour JavaScript et TypeScript, vérifier `Sensor cache disabled` et `Hit the cache for 0` sur une PR qui ne modifie aucune source. Le cache GitHub des analyseurs reste utile pour éviter de les télécharger à chaque exécution.
+
+La vue PR reste centrée sur les problèmes introduits par les changements. [SonarJS](https://github.com/SonarSource/SonarJS/blob/066c968655a3916193e70509eb5c2d005bbcdec2/docs/sonar-cache.md#analysis-paths-and-limits) peut limiter les règles appliquées aux fichiers inchangés en PR, même sans réutiliser de résultats. Consulter l’analyse de branche pour le bilan global.
 
 ### Compatibilité Git du scanner
 
