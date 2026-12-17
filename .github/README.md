@@ -12,7 +12,7 @@ Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Ac
 | --- | --- | --- |
 | Angular | Depuis `front/`, `npm ci` applique le verrou et `npm test` lance Jasmine une fois sous Chrome. | `reports-front` contient les cas Jasmine en XML JUnit, le HTML et LCOV. |
 | Spring Boot | Depuis `back/`, le wrapper Gradle 8.14.8 exécute `test` avec l’agent JaCoCo. La CLI génère les rapports. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. |
-| Recette Compose | Le Dockerfile exécute `npm run build` et `sh gradlew test bootJar`. Playwright contrôle le CRM, Trivy analyse les images et le verrou. | `application` contient `microcrm-back.jar` et `microcrm-front.zip` issus des conteneurs testés. Les rapports Trivy sont dans `security`. |
+| Recette Compose | Le Dockerfile exécute `npm run build` et `sh gradlew --no-daemon bootJar`. Playwright contrôle le CRM, Trivy analyse les images et le verrou. | `application` contient `microcrm-back.jar` et `microcrm-front.zip` issus des conteneurs testés. Les rapports Trivy sont dans `security`. |
 | SonarQube Cloud | Sur `main` et les PR internes vers `main`, le scanner importe les classes et rapports des deux jobs. Les autres branches nécessitent [une offre compatible](#connecter-sonarqube-cloud). | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
 
 La [recette initiale](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50033189855) a bloqué la livraison sur huit alertes critiques de Tomcat et une de Spring Web MVC. Spring Boot 4.2.0 fournit les versions corrigées de ces deux composants. Le [wrapper Gradle](../back/gradle/wrapper/gradle-wrapper.properties) vérifie la somme SHA-256 de la distribution. Le test de recherche par courriel utilise le module de test JPA de Spring Boot 4.
@@ -48,6 +48,10 @@ mise exec java@21 -- sh gradlew --no-daemon bootJar
 ```
 
 La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report) lit les deux suites au même format. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
+
+Le job Spring Boot exécute une seule fois les deux tests avec JaCoCo. La dépendance `needs: [front, back]` de la recette interdit le build des images en cas d’échec. La cible Docker `back-build` assemble donc uniquement le JAR. Lors d’un lancement local hors CI, exécuter les tests ci-dessus avant le build pour obtenir la même validation.
+
+**Contrôle du calendrier.** Dans [l’historique des exécutions planifiées](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/workflows/ci.yml?query=event%3Aschedule), vérifier l’événement `schedule`, la révision de `main`, les rapports des tests et les résultats de Sonar et de Compose. Le job de publication doit être ignoré. Une exécution manuelle ne prouve pas le déclenchement du lundi.
 
 ### Connecter SonarQube Cloud
 

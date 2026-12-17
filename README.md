@@ -12,6 +12,8 @@ MicroCRM permet de retrouver les membres d’une organisation, de créer une fic
 
 Depuis la racine, sur un poste de test avec Docker et Compose, réserver les ports 4200 et 8080. Vérifier que le projet Compose `microcrm` est disponible. La construction locale utilise les sources du dépôt.
 
+La recette sur Debian 13 utilise Docker Engine 29.9.1 et le module Compose 5.6.0. Docker Desktop, cité dans les prérequis, n’est pas installé sur ce poste. Les commandes ci-dessous construisent et lancent MicroCRM. Pour vérifier le code avant un lancement local, exécuter les tests de la section suivante sur une copie.
+
 ```bash
 docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up --build -d --wait
@@ -24,14 +26,14 @@ Ouvrir [MicroCRM](http://localhost:4200). Caddy sert le site en HTTP sur le port
 
 ## Développer et tester sans Docker
 
-Utiliser Java 21, Node.js 20.20.2, npm 10 et Chromium ou Chrome. Le wrapper Gradle 8.14.8 compile les sources de niveau Java 17. Les commandes Linux suivantes supposent que les versions sont disponibles dans `mise`. Depuis la racine, extraire une copie du commit courant.
+Utiliser Java 21, Node.js 20.20.2, npm 10 et Chromium ou Chrome. Le wrapper Gradle 8.14.8 compile les sources de niveau Java 17. La mission cite Maven. L’API fournie contient [build.gradle](back/build.gradle) et le wrapper Gradle, sans `pom.xml`. Maven Central est le dépôt de dépendances de Gradle. Les commandes Linux suivantes supposent que les versions sont disponibles dans `mise`. Depuis la racine, extraire une copie du commit courant.
 
 ```bash
 recette="$(mktemp -d)"
 git archive HEAD | tar -x -C "$recette"
 printf '%s\n' "$recette"
 cd "$recette/back"
-mise exec java@21 -- sh gradlew test bootJar
+mise exec java@21 -- sh gradlew test && mise exec java@21 -- sh gradlew bootJar
 mise exec java@21 -- java -jar build/libs/microcrm-0.0.1-SNAPSHOT.jar
 ```
 
