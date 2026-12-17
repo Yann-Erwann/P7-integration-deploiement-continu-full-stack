@@ -1,0 +1,14 @@
+# Complément à docker-compose.yml pour tester ou relancer une paire d'images.
+services:
+  front:
+    image: ${MICROCRM_FRONT_IMAGE:?Image du client attendue}
+    build:
+      labels:
+        org.opencontainers.image.source: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-Yann-Erwann/P7-integration-deploiement-continu-full-stack}
+        org.opencontainers.image.revision: ${GITHUB_SHA:-local}
+  back:
+    image: ${MICROCRM_BACK_IMAGE:?Image de l’API attendue}
+    build:
+      labels:
+        org.opencontainers.image.source: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-Yann-Erwann/P7-integration-deploiement-continu-full-stack}
+        org.opencontainers.image.revision: ${GITHUB_SHA:-local}

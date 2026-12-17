@@ -54,3 +54,37 @@ Une branche ordinaire utilise les tests sans jeton. L’analyse est également �
 Les actions sont fixées à des SHA complets. Checkout récupère l’historique pour Sonar. Setup Node et Setup Java sélectionnent les versions indépendamment de l’image du runner. Le cache npm suit le verrou. Setup Gradle contrôle le wrapper et gère le cache des dépendances. Les actions d’artefacts relient les jobs sans partager de répertoire de travail. Node 20.20.2 assure la compatibilité avec Angular 17 du dépôt. Prévoir leur migration conjointe.
 
 Références consultées le 17 décembre 2026 · [Compatibilité Angular](https://angular.dev/reference/versions) · [Gradle et JaCoCo](https://docs.gradle.org/8.7/userguide/jacoco_plugin.html) · [SonarQube Cloud et GitHub Actions](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/github-actions-for-sonarcloud/) · [Sécurité des workflows](https://docs.github.com/en/actions/reference/security/secure-use).
+
+## Recette et publication des images
+
+Après les deux builds, la recette Compose et l’analyse Sonar autorisée peuvent avancer en parallèle. Le navigateur fournit ainsi un diagnostic même si Sonar est indisponible. Le job **Livraison GHCR** dépend des deux réussites. Les relances de diagnostic, pull requests et branches de travail n’ont aucun effet sur le registre.
+
+1. Le job **Recette Compose** extrait le commit dans un répertoire temporaire. [docker-compose.yml](../docker-compose.yml) définit les cibles du [Dockerfile](../Dockerfile), les ports et les sondes. [docker-compose.images.yml](../docker-compose.images.yml) ajoute les noms et les étiquettes de révision. `docker compose build` construit la paire. `up --no-build --pull never --wait` attend les deux services sans remplacer les images.
+2. [Le scénario Playwright](scripts/tests/browser/smoke.cjs) vérifie dans Chrome les deux collections, la relation depuis l’organisation, les requêtes POST et PUT et la relecture après actualisation. Il ajoute une fiche fictive dans l’instance de recette. Une erreur HTTP, une destination inattendue ou une donnée incohérente arrête le job. Seule la recette éphémère du runner est arrêtée.
+3. [scan.sh](scripts/security/scan.sh) vérifie le SHA-256 de Trivy 0.77.0, analyse les images locales et examine le verrou npm, outils de développement inclus. [summarize.py](scripts/security/summarize.py) conserve dans `security` les identifiants, sévérités, composants et versions concernés. Les avis npm et les alertes élevées sont à qualifier. Une analyse incomplète échoue. Toute alerte critique dans les images bloque la validation de `main`. Pour corriger une dépendance protégée, obtenir l’accord du responsable, mettre à jour sur une branche dédiée et rejouer les contrôles.
+4. Au premier passage d’un push sur `main`, `docker save` transmet la paire testée au job de publication pendant 24 heures. Ce job détient seul `packages: write`. Après `docker load`, [publish-images.sh](scripts/release/publish-images.sh) contrôle la révision, publie `ghcr.io/<propriétaire>/microcrm-front:<SHA>` et `microcrm-back:<SHA>` et compare les empreintes avec celles relues dans le registre. Il conserve les deux références dans l’artefact `delivery`. Si une seule publication aboutit, ne pas déployer cette paire.
+
+### Démarrer en local
+
+Depuis la racine avec Docker Compose, libérer les ports 4200 et 8080 ou employer une instance isolée. Aucun fichier d’environnement n’est nécessaire pour la construction locale.
+
+```bash
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up --build -d --wait
+docker compose -f docker-compose.yml ps
+```
+
+Ouvrir [le tableau de bord](http://localhost:4200). Caddy sert le client en HTTP. [L’API](http://localhost:8080/persons) est contactée par le navigateur du même poste. HSQLDB fonctionne en mémoire. Un redémarrage de l’API peut perdre les ajouts de la session.
+
+Pour rejouer le test uniquement sur une instance de recette isolée, aller dans `$recette/.github/scripts/tests/browser` après extraction de la copie décrite plus haut. Exécuter `mise exec node@20.20.2 -- npm ci --ignore-scripts` puis `CHROME_BIN="$(command -v chromium)" mise exec node@20.20.2 -- npm test`. Adapter `CLIENT_PORT` et `API_PORT` si la recette utilise des ports locaux dédiés.
+
+### Vérifier une livraison
+
+Télécharger `images.env` depuis **delivery** et vérifier la paire de références par empreinte. Se connecter à GHCR si les paquets sont privés. Depuis le commit correspondant, sur un poste de recette isolé, adapter le chemin du fichier puis exécuter les commandes suivantes.
+
+```bash
+docker compose --env-file ./images.env -f docker-compose.yml -f docker-compose.images.yml pull
+docker compose --env-file ./images.env -f docker-compose.yml -f docker-compose.images.yml up -d --no-build --wait
+```
+
+Rejouer le parcours navigateur. Pour revenir à la version précédente, utiliser sa révision et son fichier d’empreintes sur une cible compatible. La restauration des images ne récupère pas les fiches perdues. Consigner séparément la publication au registre et toute mise en service effective.

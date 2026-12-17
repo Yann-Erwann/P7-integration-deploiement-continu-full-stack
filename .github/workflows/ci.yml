@@ -158,3 +158,102 @@ jobs:
           args: >-
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+
+  compose:
+    name: Recette Compose
+    needs: [front, back]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MICROCRM_FRONT_IMAGE: microcrm-front:ci
+      MICROCRM_BACK_IMAGE: microcrm-back:ci
+      COMPOSE_PROJECT_NAME: microcrm-ci
+      COMPOSE_FILE: docker-compose.yml:docker-compose.images.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '20.20.2'
+          package-manager-cache: false
+      - name: Construire les deux images et attendre les services
+        run: |
+          git rev-parse HEAD
+          mkdir "$RUNNER_TEMP/recette"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/recette"
+          cd "$RUNNER_TEMP/recette"
+          docker compose config --quiet
+          docker compose build
+          docker compose up -d --no-build --pull never --wait --wait-timeout 120
+          docker compose ps
+      - name: Vérifier les relations, la création et la modification dans Chrome
+        working-directory: ${{ runner.temp }}/recette/.github/scripts/tests/browser
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          CHROME_BIN="$(command -v google-chrome)" npm test
+      - name: Arrêter la recette isolée
+        if: always()
+        working-directory: ${{ runner.temp }}/recette
+        run: docker compose down
+      - name: Analyser les images et le verrou npm
+        id: scan
+        working-directory: ${{ runner.temp }}/recette
+        run: bash .github/scripts/security/scan.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Conserver les alertes Trivy
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security
+          path: ${{ runner.temp }}/recette/security/*.json
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+      - name: Refuser les images critiques avant livraison
+        if: github.ref == 'refs/heads/main' && steps.scan.outputs.critical_images != '0'
+        run: |
+          echo "::error::Vulnérabilités critiques détectées ou bilan absent. Consulter l’artefact security."
+          exit 1
+      - name: Transmettre les images testées sans les reconstruire
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+        run: docker save "$MICROCRM_FRONT_IMAGE" "$MICROCRM_BACK_IMAGE" -o "$RUNNER_TEMP/images.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+        with:
+          name: tested-images
+          path: ${{ runner.temp }}/images.tar
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Livraison GHCR
+    needs: [sonar, compose]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-images
+          path: ${{ runner.temp }}
+      - name: Charger la paire testée
+        run: docker load -i "$RUNNER_TEMP/images.tar"
+      - name: Publier puis relire les empreintes des deux images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bash .github/scripts/release/publish-images.sh
+      - name: Sauvegarder les références de livraison
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery
+          path: images.env
+          if-no-files-found: error
+          retention-days: 30
