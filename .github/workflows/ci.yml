@@ -336,6 +336,8 @@ jobs:
         run: docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$MICROCRM_FRONT_IMAGE" | grep -Fx "$GITHUB_SHA"
       - name: Contrôler la révision de l’API
         run: docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$MICROCRM_BACK_IMAGE" | grep -Fx "$GITHUB_SHA"
+      - name: Conserver les identifiants locaux de la paire testée
+        run: docker image inspect --format '{{.Id}}' "$MICROCRM_FRONT_IMAGE" "$MICROCRM_BACK_IMAGE" > tested.ids
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -343,12 +345,18 @@ jobs:
           password: ${{ github.token }}
       - name: Publier les deux images testées
         run: docker compose push
-      - name: Relever l’empreinte du client
-        run: docker image inspect --format 'MICROCRM_FRONT_IMAGE={{index .RepoDigests 0}}' "$MICROCRM_FRONT_IMAGE" > images.env
-      - name: Relever l’empreinte de l’API
-        run: docker image inspect --format 'MICROCRM_BACK_IMAGE={{index .RepoDigests 0}}' "$MICROCRM_BACK_IMAGE" >> images.env
+      - name: Lire dans GHCR l’empreinte du tag du client
+        run: >-
+          docker buildx imagetools inspect "$MICROCRM_FRONT_IMAGE"
+          --format "MICROCRM_FRONT_IMAGE=${MICROCRM_FRONT_IMAGE%:*}@{{println .Manifest.Digest}}" > images.env
+      - name: Lire dans GHCR l’empreinte du tag de l’API
+        run: >-
+          docker buildx imagetools inspect "$MICROCRM_BACK_IMAGE"
+          --format "MICROCRM_BACK_IMAGE=${MICROCRM_BACK_IMAGE%:*}@{{println .Manifest.Digest}}" >> images.env
       - name: Vérifier la disponibilité de la paire par empreinte dans GHCR
         run: env -u MICROCRM_FRONT_IMAGE -u MICROCRM_BACK_IMAGE docker compose --env-file images.env pull --policy always
+      - name: Refuser une paire différente des images testées
+        run: cut -d= -f2 images.env | xargs docker image inspect --format '{{.Id}}' | diff -u tested.ids -
       - name: Sauvegarder les références de livraison
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
