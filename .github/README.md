@@ -1,0 +1,56 @@
+# MicroCRM · Intégration continue
+
+Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Actions. Le [plan de validation et de livraison](../adr/0001-livraison-microcrm.md) fixe le rôle des contrôles. Chaque job affiche le SHA dans son journal. Pour une pull request, vérifier la révision de fusion testée.
+
+## Exécuter les contrôles
+
+- Un push sur une branche, une PR vers `main`, la planification du lundi à 06 h UTC et le bouton **Run workflow** lancent les tests. Les déclencheurs manuel et planifié nécessitent le workflow sur la branche par défaut.
+- Dans **Actions → MicroCRM CI**, ouvrir l’exécution du commit et les étapes **Angular** et **Spring Boot**. Les deux jobs sont indépendants. Relancer les jobs en erreur après diagnostic. Conserver les liens vers l’exécution et son résumé.
+- Les rapports restent disponibles 30 jours sous **Artifacts**, même après un échec si les outils ont pu les produire. Les fichiers de livraison sont créés uniquement après réussite des tests du composant.
+
+| Job | Commandes depuis une copie | Trace |
+| --- | --- | --- |
+| Angular | Dans `front/`, `npm ci` applique le verrou, `npm test` lance Jasmine une fois sous Chrome, `npm run build` optimise le site. | `reports-front` contient les cas Karma en JSON, le HTML et LCOV. L’artefact `client` contient `microcrm-front.zip` avec `index.html` à la racine. |
+| Spring Boot | Dans `back/`, le wrapper Gradle 8.7 exécute `test jacocoTestReport`, puis `bootJar` crée le JAR Spring Boot. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. L’artefact `api` contient `microcrm-back.jar`. |
+| SonarQube Cloud | Sur `main` et les PR internes vers `main`, le scanner importe les classes et rapports des deux jobs. | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
+
+### Rejouer depuis la racine du dépôt
+
+Le client nécessite Chrome ou Chromium. Le script npm fourni impose déjà un seul passage en mode headless. Le wrapper Gradle est lu avec `sh` car son bit exécutable est absent. Le Dockerfile actuel utilise un JDK 21, des sources Java 17 et le port 8080 pour l’API. Certaines indications historiques du guide serveur et du README racine concernent une ancienne image.
+
+```bash
+recette="$(mktemp -d)"
+git archive HEAD front back .github/scripts/tests | tar -x -C "$recette"
+(
+  set -e
+  cd "$recette/front"
+  export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+  mise exec node@20.20.2 -- npm ci
+  mise exec node@20.20.2 -- npm test -- --code-coverage --karma-config=../.github/scripts/tests/karma.cjs
+  python3 ../.github/scripts/tests/check-reports.py front
+  mise exec node@20.20.2 -- npm run build
+)
+(
+  set -e
+  cd "$recette/back"
+  mise exec java@21 -- sh gradlew --no-daemon -I ../.github/scripts/tests/jacoco.init.gradle test jacocoTestReport
+  python3 ../.github/scripts/tests/check-reports.py back
+  mise exec java@21 -- sh gradlew --no-daemon bootJar
+)
+```
+
+[karma.cjs](scripts/tests/karma.cjs) réutilise la configuration du client et ajoute les rapports JSON et LCOV. [jacoco.init.gradle](scripts/tests/jacoco.init.gradle) active JaCoCo pour cette invocation. [check-reports.py](scripts/tests/check-reports.py) refuse les suites incomplètes ou en erreur et vérifie que des lignes ont été mesurées. Lors d’une évolution des suites, réviser les seuils de 8 et 2 tests avec le changement correspondant.
+
+### Connecter SonarQube Cloud
+
+1. Importer le dépôt GitHub dans SonarQube Cloud, sélectionner l’analyse par GitHub Actions et désactiver l’analyse automatique du même projet. La configuration vise la région européenne.
+2. Dans **Settings → Secrets and variables → Actions**, créer les deux variables de dépôt `SONAR_ORGANIZATION` et `SONAR_PROJECT_KEY` à partir des clés du projet. Enregistrer `SONAR_TOKEN` comme secret du dépôt. Limiter ses droits à l’analyse. Ne jamais coller sa valeur dans le YAML ou les journaux.
+3. Vérifier la première analyse de `main` puis celle d’une PR. [sonar-project.properties](../sonar-project.properties) sépare les sources et les tests. L’analyse requiert les rapports de la même exécution. Une mesure absente reste inconnue. Vérifier l’import dans l’interface avant d’interpréter un pourcentage.
+
+Une branche ordinaire utilise les tests sans jeton. L’analyse est également écartée pour les forks et Dependabot. Sur les événements qui l’exigent, le manque d’un paramètre et le refus du Quality Gate font échouer le job. La protection des fusions dépend des règles de branche configurées dans GitHub.
+
+### Choix des outils
+
+Les actions sont fixées à des SHA complets. Checkout récupère l’historique pour Sonar. Setup Node et Setup Java sélectionnent les versions indépendamment de l’image du runner. Le cache npm suit le verrou. Setup Gradle contrôle le wrapper et gère le cache des dépendances. Les actions d’artefacts relient les jobs sans partager de répertoire de travail. Node 20.20.2 assure la compatibilité avec Angular 17 du dépôt. Prévoir leur migration conjointe.
+
+Références consultées le 17 décembre 2026 · [Compatibilité Angular](https://angular.dev/reference/versions) · [Gradle et JaCoCo](https://docs.gradle.org/8.7/userguide/jacoco_plugin.html) · [SonarQube Cloud et GitHub Actions](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/github-actions-for-sonarcloud/) · [Sécurité des workflows](https://docs.github.com/en/actions/reference/security/secure-use).

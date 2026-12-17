@@ -1,0 +1,9 @@
+allprojects {
+    pluginManager.withPlugin('java') {
+        apply plugin: 'jacoco'
+        tasks.named('jacocoTestReport') {
+            dependsOn tasks.named('test')
+            reports.xml.required = true
+        }
+    }
+}
