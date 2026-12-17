@@ -40,7 +40,7 @@ jobs:
         run: git archive HEAD front tests/angular | tar -x -C "$RUNNER_TEMP"
       - name: Installer Karma et les dépendances du client
         working-directory: ${{ runner.temp }}/front
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Installer le rapporteur JUnit pour le Karma du client
         working-directory: ${{ runner.temp }}/tests/angular
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
@@ -114,7 +114,7 @@ jobs:
         run: git archive HEAD back | tar -x -C "$RUNNER_TEMP"
       - name: Télécharger la distribution officielle de JaCoCo
         working-directory: ${{ runner.temp }}
-        run: curl -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
+        run: curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
       - name: Vérifier l’empreinte de JaCoCo
         working-directory: ${{ runner.temp }}
         run: sha256sum --check "$GITHUB_WORKSPACE/.github/jacoco.sha256"

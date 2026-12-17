@@ -18,7 +18,7 @@ Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Ac
 
 Le client nécessite Chrome ou Chromium. Le script npm fourni impose déjà un seul passage en mode headless. Le wrapper Gradle est lu avec `sh` car son bit exécutable est absent. Le Dockerfile actuel utilise un JDK 21, des sources Java 17 et le port 8080 pour l’API. Certaines indications historiques du guide serveur et du README racine concernent une ancienne image.
 
-Créer la copie temporaire depuis la racine et installer le rapporteur séparément. Karma est fourni par le client. Sur une machine avec Chrome, adapter `CHROME_BIN` au chemin du navigateur.
+Créer la copie temporaire depuis la racine et installer le rapporteur séparément. Karma est fourni par le client. Sur une machine avec Chrome, adapter `CHROME_BIN` au chemin du navigateur. Les installations npm en CI et dans le Dockerfile désactivent les scripts automatiques des dépendances. Les commandes de test et de build restent explicites.
 
 ```bash
 recette="$(mktemp -d)"
@@ -26,7 +26,7 @@ git archive HEAD | tar -x -C "$recette"
 cd "$recette"
 mise exec node@20.20.2 -- npm ci --prefix tests/angular --legacy-peer-deps --ignore-scripts
 cd front
-mise exec node@20.20.2 -- npm ci
+mise exec node@20.20.2 -- npm ci --ignore-scripts
 CHROME_BIN=/usr/bin/chromium mise exec node@20.20.2 -- npm test -- --code-coverage --karma-config=../tests/angular/karma.conf.cjs
 mise exec node@20.20.2 -- npm run build
 ```
@@ -35,7 +35,7 @@ Dans la même session, vérifier la distribution de [JaCoCo](https://www.jacoco.
 
 ```bash
 cd "$recette"
-curl -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
 sha256sum --check .github/jacoco.sha256
 unzip -q jacoco-0.8.16.zip lib/jacocoagent.jar lib/jacococli.jar
 cd back
