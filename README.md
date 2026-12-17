@@ -1,155 +1,88 @@
 <p align="center">
-   <img src="./front/src/favicon.png" width="192px" />
+   <img src="./front/src/favicon.png" alt="MicroCRM" width="128" />
 </p>
 
-# MicroCRM (P7 - Développeur Full-Stack - Java et Angular - Mettez en œuvre l'intégration et le déploiement continu d'une application Full-Stack)
+# MicroCRM · Orion
 
-MicroCRM est une application de démonstration basique ayant pour être objectif de servir de socle pour le module "P7 - Développeur Full-Stack".
+MicroCRM permet de retrouver les membres d’une organisation, de créer une fiche et de vérifier une modification après rechargement. Ce dépôt du projet P7 regroupe le [client Angular 17](front/package.json), l’[API Spring Boot 4.2](back/build.gradle) et leur chaîne de livraison.
 
-L'application MicroCRM est une implémentation simplifiée d'un ["CRM" (Customer Relationship Management)](https://fr.wikipedia.org/wiki/Gestion_de_la_relation_client). Les fonctionnalités sont limitées à la création, édition et la visualisations des individus liés à des organisations.
+[Exécutions CI](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/workflows/ci.yml) · [Versions](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/releases) · [Guide CI/CD](.github/README.md) · [Sauvegarde et reprise](SAUVEGARDE.md)
 
-![Page d'accueil](./misc/screenshots/screenshot_1.png)
-![Édition de la fiche d'un individu](./misc/screenshots/screenshot_2.png)
+## Essayer l’application avec Docker Compose
 
-## Code source
+Depuis la racine, sur un poste de test avec Docker et Compose, réserver les ports 4200 et 8080. Vérifier que le projet Compose `microcrm` est disponible. La construction locale utilise les sources du dépôt.
 
-### Organisation
-
-Ce [monorepo](https://en.wikipedia.org/wiki/Monorepo) contient les 2 composantes du projet "MicroCRM":
-
-- La partie serveur (ou "backend"), en Java SpringBoot 3;
-- La partie cliente (ou "frontend"), en Angular 17.
-
-### Démarrer avec les sources
-
-#### Serveur
-
-##### Dépendances
-
-- [OpenJDK >= 17](https://openjdk.org/)
-
-##### Procédure
-
-1. Se positionner dans le répertoire `back` avec une invite de commande:
-
-   ```shell
-   cd back
-   ```
-
-2. Construire le JAR:
-
-   ```shell
-   # Sur Linux
-   ./gradlew build
-
-   # Sur Windows
-   gradlew.bat build
-   ```
-
-3. Démarrer le service:
-
-   ```shell
-   java -jar build/libs/microcrm-0.0.1-SNAPSHOT.jar
-   ```
-
-Puis ouvrir l'URL http://localhost:8080 dans votre navigateur.
-
-#### Client
-
-##### Dépendances
-
-- [NPM >= 10.2.4](https://www.npmjs.com/)
-
-##### Procédure
-
-1. Se positionner dans le répertoire `front` avec une invite de commande:
-
-   ```shell
-   cd front
-   ```
-
-2. (La première fois seulement) Installer les dépendances NodeJS:
-
-   ```shell
-   npm install
-   ```
-
-3. Démarrer le service de développement:
-
-   ```shell
-   npx @angular/cli serve
-   ```
-
-Puis ouvrir l'URL http://localhost:4200 dans votre navigateur.
-
-### Exécution des tests
-
-#### Client
-
-**Dépendances**
-
-- Google Chrome ou Chromium
-
-Dans votre terminal:
-
-```shell
-cd front
-CHROME_BIN=</path/to/google/chrome> npm test
+```bash
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up --build -d --wait
+docker compose -f docker-compose.yml ps
 ```
 
-#### Serveur
+Ouvrir [MicroCRM](http://localhost:4200). Caddy sert le site en HTTP sur le port interne 80. Le navigateur interroge directement [Spring Boot](http://localhost:8080/persons) sur le même poste. Ouvrir une organisation, retrouver un membre, créer une personne fictive, la modifier puis actualiser la page.
 
-Dans votre terminal:
+**Les données sont en mémoire.** Arrêter l’API entraîne la perte des saisies. Le [plan de reprise](SAUVEGARDE.md) décrit une variante persistante isolée. Quand les données de démonstration peuvent être abandonnées, arrêter cette instance avec `docker compose -f docker-compose.yml down`.
 
-```shell
-cd back
-./gradlew test
+## Développer et tester sans Docker
+
+Utiliser Java 21, Node.js 20.20.2, npm 10 et Chromium ou Chrome. Le wrapper Gradle 8.14.8 compile les sources de niveau Java 17. Les commandes Linux suivantes supposent que les versions sont disponibles dans `mise`. Depuis la racine, extraire une copie du commit courant.
+
+```bash
+recette="$(mktemp -d)"
+git archive HEAD | tar -x -C "$recette"
+printf '%s\n' "$recette"
+cd "$recette/back"
+mise exec java@21 -- sh gradlew test bootJar
+mise exec java@21 -- java -jar build/libs/microcrm-0.0.1-SNAPSHOT.jar
 ```
 
-### Images Docker
+Dans un deuxième terminal, reprendre le chemin affiché et se placer dans le sous-dossier `front` de la copie. Si Chrome est utilisé, définir `CHROME_BIN` avec le chemin de son exécutable. Sous Debian, `npm test` détecte Chromium.
 
-#### Client
-
-##### Construire l'image
-
-```shell
-docker build --target front -t orion-microcrm-front:latest .
+```bash
+mise exec node@20.20.2 -- npm ci --ignore-scripts
+mise exec node@20.20.2 -- npm test
+mise exec node@20.20.2 -- npm run build
+mise exec node@20.20.2 -- npm start
 ```
 
-##### Exécuter l'image
+Retrouver les [commandes de couverture et de recette navigateur](.github/README.md) pour reproduire les contrôles de GitHub Actions. Les deux cibles Docker `front` et `back` sont celles de Compose. La cible historique `standalone` reste disponible dans le [Dockerfile](Dockerfile).
 
-```shell
-docker run -it --rm -p 80:80 -p 443:443 orion-microcrm-front:latest
+## Retrouver la bonne livraison
+
+Chaque push de branche et chaque PR ouverte, mise à jour ou rouverte déclenche [MicroCRM CI](.github/workflows/ci.yml). Le lundi à 06 h UTC et sur lancement manuel, la CI rejoue les contrôles sans publier. Les tests Jasmine et JUnit précèdent la recette Compose et l’analyse SonarQube Cloud sur les révisions éligibles. Playwright vérifie les échanges réels, puis Trivy bloque la recette en cas d’alerte critique sur une image ou le verrou npm, outils de développement inclus.
+
+Dans **Actions → MicroCRM CI**, choisir le **push réussi sur main** du SHA voulu. Relever son numéro de tentative `N` et télécharger les artefacts du même run.
+
+| Artefact | Ce qu’il contient | Conservation |
+| --- | --- | --- |
+| `reports-front`, `reports-back` | Tests Jasmine et JUnit, couvertures LCOV et JaCoCo, classes Java | 30 jours |
+| `security` | Rapports Trivy `front.json`, `back.json` et `npm.json` | 30 jours |
+| **`application`** | `microcrm-back.jar` et `microcrm-front.zip` extraits des conteneurs testés | 30 jours |
+| `tested-images-N` | Images et empreintes des fichiers, en transit entre la recette et la publication | 1 jour |
+| **`delivery-N`** | `images.env` avec les deux références GHCR par digest et `SHA256SUMS` couvrant les deux livrables et ce fichier | 30 jours |
+
+Si seule la publication est relancée, `delivery-2` peut provenir de `tested-images-1`. Une publication GHCR incomplète ne produit aucun nouveau lot validé. La livraison au registre ne prouve aucune mise en production.
+
+### Contrôler et démarrer une livraison sans reconstruire
+
+Extraire `application` et le bon `delivery-N` dans un même dossier vide hors du dépôt. Les quatre fichiers sont aussi disponibles sur une release. Avec la révision Git correspondante et les droits de lecture GHCR, définir `LOT` avec le chemin absolu de ce dossier. Depuis la racine, sur une instance de recette isolée et des ports libres, exécuter dans un terminal dédié.
+
+```bash
+set -eu
+(cd "${LOT:?}" && sha256sum --check SHA256SUMS)
+unset MICROCRM_FRONT_IMAGE MICROCRM_BACK_IMAGE
+docker compose --env-file "$LOT/images.env" -f docker-compose.yml -f docker-compose.images.yml pull
+docker compose --env-file "$LOT/images.env" -f docker-compose.yml -f docker-compose.images.yml up -d --no-build --pull never --wait
 ```
 
-L'application sera disponible sur https://localhost.
+Contrôler les trois lignes de succès SHA-256 et rejouer le parcours navigateur. En cas d’écart, suivre la [procédure de restauration](SAUVEGARDE.md).
 
-#### Serveur
+## Passer d’une candidate à la stable
 
-##### Construire l'image
+- [La règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) impose une PR à jour, les discussions résolues et quatre contrôles GitHub Actions. Le travail en solo reste possible sans approbation obligatoire. Vérifier les résultats **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance.
+- Une fois la livraison validée, pousser un tag SemVer tel que `v1.0.0-rc.1` sur ce SHA. [Les tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) ne peuvent plus être déplacés ni supprimés. Une correction nécessite une nouvelle candidate.
+- [MicroCRM Release](.github/workflows/release.yml) crée une préversion GitHub avec les quatre fichiers. Après recette, la promotion se lance séparément sur `main` avec le champ `candidate`. Le workflow vérifie le commit, les fichiers et la concordance avec la version calculée par `semantic-release`. Voir la [procédure détaillée](.github/README.md#release-github-sur-tag).
 
-```shell
-docker build --target back -t orion-microcrm-back:latest .
-```
+## Aperçu
 
-##### Exécuter l'image
-
-```shell
-docker run -it --rm -p 8080:8080 orion-microcrm-back:latest
-```
-
-L'API sera disponible sur http://localhost:8080.
-
-#### Tout en un
-
-```shell
-docker build --target standalone -t orion-microcrm-standalone:latest .
-```
-
-##### Exécuter l'image
-
-```shell
-docker run -it --rm -p 8080:8080 -p 80:80 -p 443:443 orion-microcrm-standalone:latest
-```
-
-L'application sera disponible sur https://localhost et l'API sur http://localhost:8080.
+![Page d’accueil](./misc/screenshots/screenshot_1.png)
+![Édition de la fiche d’une personne](./misc/screenshots/screenshot_2.png)
