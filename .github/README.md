@@ -12,7 +12,7 @@ Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Ac
 | --- | --- | --- |
 | Angular | Dans `front/`, `npm ci` applique le verrou, `npm test` lance Jasmine une fois sous Chrome, `npm run build` optimise le site. | `reports-front` contient les cas Jasmine en XML JUnit, le HTML et LCOV. L’artefact `client` contient `microcrm-front.zip` avec `index.html` à la racine. |
 | Spring Boot | Dans `back/`, le wrapper Gradle 8.14.8 exécute `test` avec l’agent JaCoCo. La CLI génère les rapports, puis `bootJar` crée le JAR Spring Boot. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. L’artefact `api` contient `microcrm-back.jar`. |
-| SonarQube Cloud | Sur les push de branche et les PR internes, le scanner importe les classes et rapports des deux jobs. Les exécutions manuelles et planifiées analysent `main`. | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
+| SonarQube Cloud | Sur `main` et les PR internes vers `main`, le scanner importe les classes et rapports des deux jobs. Les autres branches nécessitent [une offre compatible](#connecter-sonarqube-cloud). | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
 
 La [recette initiale](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50033189855) a bloqué la livraison sur huit alertes critiques de Tomcat et une de Spring Web MVC. Spring Boot 4.2.0 fournit les versions corrigées de ces deux composants. Le [wrapper Gradle](../back/gradle/wrapper/gradle-wrapper.properties) vérifie la somme SHA-256 de la distribution. Le test de recherche par courriel utilise le module de test JPA de Spring Boot 4.
 
@@ -58,7 +58,9 @@ Seul le job Sonar peut demander une identité GitHub avec `id-token: write`. L�
 
 Les contributions de forks et Dependabot exécutent les tests sans jeton Sonar. Une suppression de branche ne lance aucune analyse. Un échec d’authentification, des rapports manquants ou un refus du Quality Gate font échouer le job. Seul un push validé sur `main` peut publier les images.
 
-Un push sur une branche liée à une PR ouverte déclenche deux exécutions. Vérifier la révision de la branche pour le push et la cible de comparaison pour la PR. L’[offre SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/administering-sonarcloud/managing-subscription/subscription-plans) doit prendre en charge les branches secondaires et les PR vers ces branches.
+L’[offre Free de SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/administering-sonarcloud/managing-subscription/subscription-plans) couvre `main` et les PR vers `main`. Un push sur une branche avec une PR ouverte vers `main` déclenche deux exécutions de la CI. Seule celle de la PR demande le Quality Gate. Un push sans PR sur une branche secondaire conserve les tests et la recette Compose.
+
+Si l’organisation passe à une offre couvrant toutes les branches, définir la variable de dépôt `SONAR_ALL_BRANCHES` à `true` dans **Settings → Secrets and variables → Actions → Variables**. Le scanner s’exécute alors sur tous les push de branche et les PR internes, quelle que soit leur cible. Vérifier les deux Quality Gates sur une branche avec PR ouverte. Supprimer la variable pour rétablir le périmètre initial.
 
 Le fichier [sonar-project.properties](../sonar-project.properties) règle séparément deux [optimisations de SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/incremental-analysis-mechanisms).
 

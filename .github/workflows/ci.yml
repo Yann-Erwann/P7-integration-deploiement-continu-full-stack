@@ -185,10 +185,12 @@ jobs:
     if: >-
       github.repository == 'Yann-Erwann/P7-integration-deploiement-continu-full-stack' &&
       github.actor != 'dependabot[bot]' &&
-      ((github.event_name == 'push' && !github.event.deleted) ||
+      ((github.event_name == 'push' && !github.event.deleted &&
+        (github.ref == 'refs/heads/main' || vars.SONAR_ALL_BRANCHES == 'true')) ||
        (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login != 'dependabot[bot]') ||
+        github.event.pull_request.user.login != 'dependabot[bot]' &&
+        (github.base_ref == 'main' || vars.SONAR_ALL_BRANCHES == 'true')) ||
        ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
         github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
