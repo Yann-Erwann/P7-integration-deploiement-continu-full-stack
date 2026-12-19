@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Les neuf diagrammes Archify du projet MicroCRM d’Orion. Explorez la CI, la livraison, la collecte ELK et les mesures de recette de la version 1.0.0.">
+  <title>MicroCRM · Diagrammes Archify</title>
+  <style>
+    * { box-sizing: border-box }
+    :root {
+      --base: #020617; --bar: #091224; --ink: #edf4ff; --text: #b6c5dc;
+      --line: #27344a; --active: #5eead4; --tint: #103137;
+      font: 500 14px/1.35 system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: light) {
+      :root { --base: #fff; --bar: #f7fafc; --ink: #11233d; --text: #475b78;
+        --line: #d3deec; --active: #006c61; --tint: #def6f1 }
+    }
+    body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+      color: var(--ink); background: var(--base) }
+    header, nav, a, .identity, label { display: flex; align-items: center }
+    header { gap: clamp(12px, 2.4vw, 42px); background: var(--bar);
+      padding: 10px clamp(14px, 2.3vw, 40px); border-bottom: 1px solid var(--line) }
+    a { color: var(--text); text-decoration: none; gap: 7px; white-space: nowrap }
+    a:hover, a:focus-visible { color: var(--ink) }
+    :focus-visible { outline: 2px solid var(--active); outline-offset: 3px }
+    svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+    .identity { line-height: 1.25; gap: 10px; white-space: nowrap }
+    .identity svg { color: var(--active); width: 29px; height: 29px }
+    strong { font-size: 16px; letter-spacing: -.4px }
+    small { display: block; color: var(--text); font-size: 11px; font-weight: 500 }
+    nav { gap: 3px }
+    nav a, select { font: inherit; border-radius: 7px; padding: 9px 13px }
+    nav a[aria-current] { color: var(--active); background: var(--tint) }
+    label { position: relative; min-width: 0; margin-right: auto }
+    select { background: var(--bar); border: 1px solid var(--line); color: var(--ink);
+      appearance: none; width: 100%; padding-right: 32px; cursor: pointer }
+    label svg { position: absolute; right: 9px; pointer-events: none; color: var(--text) }
+    iframe { display: block; flex: 1; min-height: 0; width: 100%; border: 0 }
+    @media (max-width: 1050px) { nav { display: none } }
+    @media (max-width: 630px) {
+      header { gap: 12px; padding: 9px 12px }
+      .wide, .identity svg { display: none }
+      strong { font-size: 14px }
+      small { font-size: 10px }
+      header > a { min-height: 36px }
+      select { font-size: 13px; padding-left: 9px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="identity">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path d="m2 8 12-6 12 6-12 6z" fill="currentColor" fill-opacity=".17"/><path d="m2 14 12 6 12-6m-24 6 12 6 12-6"/></svg>
+      <div><strong>MicroCRM</strong><small>Version 1.0.0</small></div>
+    </div>
+    <nav aria-label="Vues principales">
+      <a target="diagramme" href="vues/soutenance.html" aria-current="page">Synthèse</a>
+      <a target="diagramme" href="vues/cicd.html">CI/CD</a>
+      <a target="diagramme" href="vues/release.html">Release</a>
+      <a target="diagramme" href="vues/collecte.html">Collecte ELK</a>
+    </nav>
+    <label>
+      <select aria-label="Choisir un diagramme">
+        <optgroup label="Livraison et supervision">
+          <option value="soutenance">Synthèse et DORA</option>
+          <option value="cicd">Intégration continue</option>
+          <option value="release">Candidate et stable</option>
+          <option value="collecte">Collecte ELK</option>
+          <option value="infrastructure">Infrastructure</option>
+        </optgroup>
+        <optgroup label="Architecture de MicroCRM">
+          <option value="index">Vue d’ensemble</option>
+          <option value="application">Application</option>
+          <option value="donnees">Modèle de données</option>
+          <option value="sequence">Parcours utilisateur</option>
+        </optgroup>
+      </select>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+    </label>
+    <a href="https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack" aria-label="Dépôt GitHub" title="Dépôt GitHub">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M18 7.5c0 5-4 5-6 5s-6 0-6 4"/></svg>
+      <span class="wide">GitHub</span>
+    </a>
+    <a id="open" href="vues/soutenance.html" target="_blank" rel="noopener" aria-label="Ouvrir le diagramme dans un nouvel onglet" title="Ouvrir le diagramme dans un nouvel onglet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7m0-7L10 14"/></svg>
+      <span class="wide">Ouvrir la vue</span>
+    </a>
+  </header>
+  <iframe name="diagramme" title="Diagrammes interactifs Archify de MicroCRM" allowfullscreen></iframe>
+  <noscript><a href="vues/soutenance.html">Consulter la vue de synthèse</a></noscript>
+  <script>
+    const frame = document.querySelector('iframe')
+    const picker = document.querySelector('select')
+    const direct = document.querySelector('#open')
+    const views = Array.from(picker.options, option => option.value)
+    const file = view => 'vues/' + view + '.html'
+
+    // Synchroniser le menu aussi lors des déplacements à l’intérieur des vues Archify.
+    frame.addEventListener('load', () => {
+      const current = frame.contentWindow.location.pathname.split('/').pop().replace(/\.html$/, '')
+      if (!views.includes(current)) return
+      picker.value = current
+      direct.href = file(current)
+      document.title = frame.contentDocument.title
+      document.querySelectorAll('nav a').forEach(link => {
+        if (link.href === direct.href) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      })
+      history.replaceState(null, '', location.pathname + location.search + (current === 'soutenance' ? '' : '#' + current))
+    })
+    picker.addEventListener('change', () => { frame.src = file(picker.value) })
+    function showView() {
+      const view = location.hash.slice(1)
+      frame.src = file(views.includes(view) ? view : 'soutenance')
+    }
+    window.addEventListener('hashchange', showView)
+    showView()
+  </script>
+</body>
+</html>
