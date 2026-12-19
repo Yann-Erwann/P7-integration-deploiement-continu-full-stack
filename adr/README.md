@@ -5,6 +5,7 @@ Orion veut livrer le client Angular et l’API Spring Boot d’un même CRM. Ce 
 | Décision | Statut | Exigences |
 | --- | --- | --- |
 | [0001 · Valider et livrer une révision de MicroCRM](0001-livraison-microcrm.md) | Retenue le 17 décembre 2026 | TEST-001, SEC-001, CI-001, CI-002, DOCKER-001, DOCKER-002, CD-001, REL-001 |
+| [0002 · Acheminer les mesures de recette vers Elasticsearch](0002-collecte-elk.md) | Actualisée le 19 décembre 2026 | OBS-001 |
 
 ## Cadre donné par Maria
 
@@ -18,7 +19,7 @@ Les options ci-dessous sont ouvertes. Les identifiants renvoient au [registre de
 
 | Besoin | Options et contraintes à examiner | Comment vérifier le choix |
 | --- | --- | --- |
-| Mesurer la fiabilité (OBS-001, DORA-001, KPI-001) | Choisir quelles traces collecter côté client et API, comment les filtrer et sur quelle période les comparer aux exécutions GitHub Actions. | Retrouver un événement connu dans le tableau de bord et reproduire le calcul d’un indicateur. |
+| Mesurer la fiabilité (DORA-001, KPI-001) | Choisir sur quelle période comparer les indicateurs des livraisons et les observations de recette. | Reproduire le calcul d’un indicateur en précisant sa période et sa source. |
 | Préparer la reprise (SAVE-001, SAVE-002) | Distinguer les configurations reproductibles des données saisies depuis le démarrage. Déterminer ce que le stockage retenu permet de sauvegarder et ce qu’il faut automatiser. | Restaurer sur une cible isolée et contrôler une fiche témoin ainsi que ses liens avec une organisation. |
 
 ## Consigner une décision
