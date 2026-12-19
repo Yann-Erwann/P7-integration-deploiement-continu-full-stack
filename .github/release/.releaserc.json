@@ -11,11 +11,15 @@
       ]
     }],
     "@semantic-release/release-notes-generator",
+    ["@semantic-release/changelog", {
+      "changelogFile": "dist/CHANGELOG.md",
+      "changelogTitle": "# MicroCRM"
+    }],
     ["@semantic-release/github", {
       "successCommentCondition": false,
       "failCommentCondition": false,
       "releasedLabels": false,
-      "assets": ["dist/{microcrm-back.jar,microcrm-front.zip,images.env,SHA256SUMS}"]
+      "assets": ["dist/{microcrm-back.jar,microcrm-front.zip,images.env,SHA256SUMS,CHANGELOG.md}"]
     }]
   ]
 }

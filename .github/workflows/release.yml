@@ -85,9 +85,26 @@ jobs:
           CANDIDATE: ${{ steps.candidate.outputs.tag }}
         run: gh release view "$CANDIDATE" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)' | grep -Fx true
 
+      - name: Reprendre le changelog de la branche
+        id: history
+        if: github.ref_name == 'rc' || steps.promotion.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXCLUDE: ${{ github.ref_name == 'main' && 'v*-*' || '' }}
+        run: |
+          previous=$(git describe --tags --always --abbrev=0 --match 'v[0-9]*' --exclude="$EXCLUDE")
+          [[ "$previous" == v* ]] || exit 0
+          # La première stable a été publiée avant l'ajout du fichier.
+          if [[ "$previous" == v1.0.0 ]]; then
+            gh release view "$previous" --json body --jq .body > dist/CHANGELOG.md
+          else
+            gh release download "$previous" --pattern CHANGELOG.md --dir dist
+          fi
+          grep -q '[^[:space:]]' dist/CHANGELOG.md
+
       - name: Calculer la version, créer le tag et publier la release GitHub
         id: publish
-        if: github.ref_name == 'rc' || steps.promotion.outcome == 'success'
+        if: steps.history.outcome == 'success'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: npx --no-install semantic-release
@@ -113,6 +130,8 @@ jobs:
           gh release view "$TAG" --json isDraft,isPrerelease --jq 'select(.isDraft == false) | .isPrerelease' |
             grep -Fx "$PRERELEASE"
           gh release download "$TAG" --dir "$RUNNER_TEMP/published"
+          test -s "$RUNNER_TEMP/published/CHANGELOG.md"
+          cmp dist/CHANGELOG.md "$RUNNER_TEMP/published/CHANGELOG.md"
           cmp dist/SHA256SUMS "$RUNNER_TEMP/published/SHA256SUMS"
           cd "$RUNNER_TEMP/published"
           sha256sum --check SHA256SUMS
