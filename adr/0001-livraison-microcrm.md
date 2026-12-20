@@ -40,6 +40,8 @@ Sur un push validé de `main`, livrer les deux images de la recette sous le mêm
 
 ## Versionnement commun
 
+La [décision 0003](0003-promotion-stable.md) complète les conditions de promotion ci-dessous à compter du 20 décembre 2026.
+
 La mission demande la détection du tag `vX.Y.Z`, la création automatique de la release et les artefacts du CRM. Un tag poussé au préalable serait interprété comme une version déjà livrée. Avec le [cycle natif de semantic-release](https://semantic-release.org/foundation/release-steps/), la CI appelle l’outil après les contrôles. Celui-ci détecte les versions existantes, analyse les commits, crée son tag et publie avec le plugin GitHub. Le workflow relit le tag du commit et vérifie la publication. Le tag devient un résultat de la CI.
 
 **Décision de promotion.** Deux branches suffisent. La [branche de préversion](https://semantic-release.org/recipes/release-workflow/pre-releases/) `rc` reçoit le JAR et le ZIP testés, avec leurs sommes. La fusion dans `main` après recette humaine autorise la stable. Un commit de fusion a généralement un autre SHA. La CI exige que l’arbre Git de la candidate publiée et celui de la fusion soient identiques. Chaque exécution garde ses propres artefacts et empreintes. Les horodatages des archives peuvent différer. Les références GHCR restent réservées à la livraison de `main`.
