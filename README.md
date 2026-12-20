@@ -70,41 +70,59 @@ Ouvrir [le client en développement](http://localhost:4200). Arrêter chaque ser
 | GitHub Container Registry (GHCR) | Publier les images déjà testées puis vérifier leurs empreintes permet de relancer exactement la même paire sans reconstruire. |
 | [semantic-release et SemVer](.github/README.md#version-et-compatibilité) | Les commits déterminent le numéro de version selon leur effet sur le contrat de l’API. Une candidate permet de tester les archives avant la publication stable. |
 
+## Résultats de la version v1.1.1
+
+Le 20 décembre 2026, [la CI du commit `4db656c`](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50625773961) a validé **42 tests**.
+
+| Suite | Réussites | Comportement vérifié |
+| --- | ---: | --- |
+| Jasmine | 21 | Composants et services Angular, dont la conservation de la saisie après un échec de sauvegarde simulé. |
+| JUnit | 18 | Démarrage de Spring, recherche par courriel et contrôle des origines autorisées par CORS. |
+| Playwright | 3 | Navigation depuis une organisation, création et modification d’une fiche, réponses 404 de Caddy. |
+
+Le [contrôle SonarQube](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50625773961/job/156214116349) a réussi. Les trois rapports Trivy de cette exécution n’ont relevé aucune vulnérabilité connue. La [livraison GHCR](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50625773961/job/156215097328) a validé les deux images à la deuxième tentative après une erreur HTTP 429. Le lot correspondant est `delivery-2`.
+
 ## Retrouver la bonne livraison
 
-Chaque push de branche et chaque PR ouverte, mise à jour ou rouverte déclenche [MicroCRM CI](.github/workflows/ci.yml). Le lundi à 06 h UTC et sur lancement manuel, la CI rejoue les contrôles sans publier. Les tests Jasmine et JUnit précèdent la recette Compose et l’analyse SonarQube Cloud sur les révisions éligibles. Playwright vérifie les échanges réels, puis Trivy bloque la recette en cas d’alerte critique sur une image ou le verrou npm, outils de développement inclus.
+Chaque push de branche et chaque PR ouverte, mise à jour ou rouverte déclenche [MicroCRM CI](.github/workflows/ci.yml). Le lundi à 06 h UTC et sur lancement manuel, la CI rejoue les contrôles sans publier. Après Jasmine et JUnit, la recette Compose et [l’analyse SonarQube sur les révisions éligibles](.github/README.md#connecter-sonarqube-cloud) peuvent avancer en parallèle. Une alerte critique Trivy bloque la recette.
 
-Dans **Actions → MicroCRM CI**, choisir le **push réussi sur main** du SHA voulu. Relever son numéro de tentative `N` et télécharger les artefacts du même run.
+Dans **Actions → MicroCRM CI**, choisir le **push réussi sur main** du SHA voulu. Télécharger les artefacts de cette même exécution. Pour `delivery-N`, relever le numéro de tentative du job **Livraison GHCR**.
 
 | Artefact | Ce qu’il contient | Conservation |
 | --- | --- | --- |
 | `reports-front`, `reports-back` | Tests Jasmine et JUnit, couvertures LCOV et JaCoCo, classes Java | 30 jours |
 | `security` | Rapports Trivy toutes gravités `front.json`, `back.json` et `npm.json` | 30 jours |
 | **`application`** | `microcrm-back.jar` et `microcrm-front.zip` extraits des conteneurs testés | 30 jours |
-| `tested-images-N` | Images et empreintes des fichiers, en transit entre la recette et la publication | 1 jour |
+| `tested-images-N` | Images et empreintes des fichiers issues de la tentative `N` du job **Recette Compose** | 1 jour |
 | **`delivery-N`** | `images.env` avec les deux références GHCR par digest et `SHA256SUMS` couvrant les deux livrables et ce fichier | 30 jours |
 
-Si seule la publication est relancée, `delivery-2` peut provenir de `tested-images-1`. Une publication GHCR incomplète ne produit aucun nouveau lot validé. La livraison au registre ne prouve aucune mise en production.
+Si seule la publication est relancée, `delivery-2` peut provenir de `tested-images-1`. Une publication GHCR incomplète ne produit aucun nouveau lot validé. **La livraison au registre ne prouve aucune mise en production.**
 
 ### Contrôler et démarrer une livraison sans reconstruire
 
-Extraire `application` et le bon `delivery-N` dans un même dossier vide hors du dépôt. Les quatre fichiers sont aussi disponibles sur une release stable. Avec la révision Git correspondante et les droits de lecture GHCR, définir `LOT` avec le chemin absolu de ce dossier. Depuis la racine, sur une instance de recette isolée et des ports libres, exécuter dans un terminal dédié.
+1. Télécharger `microcrm-back.jar`, `microcrm-front.zip`, `images.env` et `SHA256SUMS` depuis la [release stable v1.1.1](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/releases/tag/v1.1.1). Le fichier `CHANGELOG.md` décrit les changements. Pour utiliser les artefacts de la CI, extraire `application` et `delivery-N` de la même exécution.
+2. Réunir les quatre fichiers dans un dossier vide hors du dépôt. Conserver le ZIP Angular intact pour vérifier son empreinte.
+3. Depuis la racine de la révision Git correspondante, sur un poste isolé avec les ports libres et les droits de lecture GHCR, adapter le chemin `LOT` puis lancer le bloc suivant.
 
 ```bash
-set -eu
-(cd "${LOT:?}" && sha256sum --check SHA256SUMS)
-unset MICROCRM_FRONT_IMAGE MICROCRM_BACK_IMAGE
-docker compose --env-file "$LOT/images.env" -f docker-compose.yml -f docker-compose.images.yml pull
-docker compose --env-file "$LOT/images.env" -f docker-compose.yml -f docker-compose.images.yml up -d --no-build --pull never --wait
+LOT="$HOME/Downloads/microcrm-v1.1.1"
+(
+  set -eu
+  (cd "${LOT:?}" && sha256sum --check SHA256SUMS)
+  unset MICROCRM_FRONT_IMAGE MICROCRM_BACK_IMAGE
+  docker compose --env-file "$LOT/images.env" -f docker-compose.yml -f docker-compose.images.yml pull
+  docker compose --env-file "$LOT/images.env" -f docker-compose.yml -f docker-compose.images.yml up -d --no-build --pull never --wait
+)
 ```
 
-Contrôler les trois lignes de succès SHA-256 et rejouer le parcours navigateur. En cas d’écart, suivre la [procédure de restauration](SAUVEGARDE.md).
+Le contrôle des trois sommes SHA-256 doit réussir avant le téléchargement des images. Rejouer le [parcours navigateur](#essayer-lapplication-avec-docker-compose). En cas d’écart, suivre la [procédure de restauration](SAUVEGARDE.md).
 
 ## Passer d’une candidate à la stable
 
-- [La règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) impose une PR à jour, les discussions résolues et quatre contrôles GitHub Actions. Le travail en solo reste possible sans approbation obligatoire. Vérifier les résultats **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance.
-- Un push sur `rc` lance les contrôles. Pour un changement publiable, `semantic-release` crée le tag `vX.Y.Z-rc.N` et la préversion GitHub avec le JAR, le ZIP Angular, `SHA256SUMS` et `CHANGELOG.md`. Vérifier ces fichiers puis tester le CRM.
-- Après recette, fusionner la PR `rc` vers `main` avec **Create a merge commit** pour garder l’historique. Après validation de la CI et livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) exige les mêmes sources que la candidate publiée. La [promotion vers une stable](.github/README.md#contrôles-supplémentaires-avant-le-tag-stable) exige zéro vulnérabilité Trivy toutes gravités, zéro vulnérabilité, problème de sécurité, bug ou anomalie critique ou bloquante SonarQube sur tout le code et 100 % des points sensibles revus. Une preuve absente bloque la promotion. Après ces contrôles, semantic-release peut créer le tag stable `vX.Y.Z` et publier les fichiers testés sur `main`, avec `images.env`. Le workflow vérifie le tag et les empreintes. Les [tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) restent protégés. Voir la [procédure SemVer](.github/README.md#release-github-sur-tag).
+1. **Tester la candidate.** Un push sur `rc` lance les contrôles. Pour un changement publiable, `semantic-release` crée le tag `vX.Y.Z-rc.N` et la préversion avec le JAR, le ZIP Angular, `SHA256SUMS` et `CHANGELOG.md`. Vérifier les empreintes et tester les archives.
+2. **Fusionner après recette.** La [règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) exige une PR à jour et des discussions résolues. Vérifier les résultats des quatre contrôles **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance. Après leur réussite, fusionner `rc` vers `main` avec **Create a merge commit** pour conserver l’historique.
+3. **Contrôler la promotion.** Après la CI de `main` et la livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) vérifie que l’arbre Git correspond à la candidate publiée. Les [seuils de promotion](.github/README.md#contrôles-supplémentaires-avant-le-tag-stable) exigent zéro vulnérabilité Trivy, toutes gravités confondues. Sur tout le code, SonarQube doit indiquer zéro vulnérabilité, problème de sécurité, bug ou anomalie critique ou bloquante et 100 % des points sensibles revus. Une preuve absente bloque la promotion.
+4. **Vérifier la stable.** Le workflow contrôle le [tag protégé](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) `vX.Y.Z`, le journal et les empreintes des fichiers publiés depuis `main`, dont `images.env`. Voir le [diagramme de promotion](https://yann-erwann.github.io/P7-integration-deploiement-continu-full-stack/#release) et la [procédure de publication](.github/README.md#release-github-sur-tag).
 
 ## Aperçu
 
