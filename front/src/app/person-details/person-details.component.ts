@@ -1,88 +1,96 @@
-import { AsyncPipe, NgFor, NgIf } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { FormAction } from '../form-action';
 import { Person, PersonService } from '../person.service';
 import { Organization, OrganizationService } from '../organization.service';
 
 @Component({
   selector: 'app-person-details',
   standalone: true,
-  imports: [NgIf, FormsModule, AsyncPipe, NgFor, RouterLink],
+  imports: [FormsModule, RouterLink],
   templateUrl: './person-details.component.html',
   styleUrl: './person-details.component.css'
 })
 export class PersonDetailsComponent implements OnInit {
   person: Person = {
-    id: undefined as (number | undefined),
     firstName: '',
     lastName: '',
     phone: '',
     email: '',
     bio: '',
     createdAt: new Date(),
-    updatedAt: undefined as (Date | undefined),
-    organizations: [] as (Organization[])
+    organizations: [],
   };
 
-  organizations: Organization[] = []
+  organizations: Organization[] = [];
   selectedOrganization: Organization | null = null;
-  isNew: boolean = false;
+  isNew = false;
+  loadFailed = false;
+  organizationsUnavailable = false;
+  readonly action = new FormAction();
 
-  constructor(private route: ActivatedRoute, private personService: PersonService, private organizationService: OrganizationService, private router: Router) {
-    this.organizationService.fetchAll().then(orgs => this.organizations = orgs)
-  }
+  constructor(
+    private readonly route: ActivatedRoute,
+    private readonly personService: PersonService,
+    private readonly organizationService: OrganizationService,
+    private readonly router: Router,
+  ) {}
 
   ngOnInit(): void {
-    const routeParams = this.route.snapshot.paramMap;
-    const personIdParam = routeParams.get('personId');
-
-    if (personIdParam === 'new') {
-      this.isNew = true
-    } else if (typeof personIdParam === 'string') {
-      const personId = parseInt(personIdParam)
-      this.personService.fetchById(personId).then(p => {
-        this.person = p
-        this.isNew = false
-      })
+    const id = this.route.snapshot.paramMap.get('personId');
+    this.isNew = id === 'new';
+    if (!this.isNew) {
+      if (!id || !/^\d+$/.test(id)) {
+        this.loadFailed = true;
+        return;
+      }
+      this.personService.fetchById(Number(id))
+        .then(person => this.person = person)
+        .catch(() => this.loadFailed = true);
     }
+    this.organizationService.fetchAll()
+      .then(orgs => this.organizations = orgs)
+      .catch(() => this.organizationsUnavailable = true);
   }
 
   savePerson() {
-    this.personService.save({
-      ...this.person
-    }).then(p => {
-      this.person = p
+    return this.action.run('Unable to save the person.', async () => {
+      this.person = await this.personService.save({ ...this.person });
       if (this.isNew) {
-        this.router.navigate(["persons", p.id])
+        this.isNew = false;
+        await this.router.navigate(['persons', this.person.id]);
       }
-    })
+    });
   }
 
   deletePerson() {
-    if (this.person.id === undefined) return
-    this.personService.deleteById(this.person.id).then(() => {
-      this.router.navigate([""])
-    })
+    const id = this.person.id;
+    if (id === undefined) return;
+    return this.action.run('Unable to delete the person.', async () => {
+      await this.personService.deleteById(id);
+      await this.router.navigate(['']);
+    });
   }
 
   addSelectedOrganization() {
-    if (this.selectedOrganization?.id === undefined || this.person.id === undefined) return
-    this.organizationService.addPerson(this.selectedOrganization.id, this.person.id)
-    this.refresh()
+    const personId = this.person.id;
+    const orgId = this.selectedOrganization?.id;
+    if (orgId === undefined || personId === undefined) return;
+    return this.action.run('Unable to update the organization list.', async () => {
+      await this.organizationService.addPerson(orgId, personId);
+      this.selectedOrganization = null;
+      this.person.organizations = await this.personService.fetchPersonOrganizations(personId);
+    });
   }
 
   removeOrganization(org: Organization) {
-    if (org?.id === undefined || this.person.id === undefined) return
-    this.organizationService.removePerson(org.id, this.person.id)
-    this.refresh()
-  }
-
-  refresh() {
-    if (this.person.id === undefined) return
-    this.personService.fetchById(this.person.id).then(p => {
-      this.person = p
-      this.isNew = false
-    })
+    const personId = this.person.id;
+    const orgId = org.id;
+    if (orgId === undefined || personId === undefined) return;
+    return this.action.run('Unable to update the organization list.', async () => {
+      await this.organizationService.removePerson(orgId, personId);
+      this.person.organizations = await this.personService.fetchPersonOrganizations(personId);
+    });
   }
 }

@@ -1,62 +1,59 @@
-import { AsyncPipe, DatePipe, NgFor, NgIf } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Person, PersonService } from '../person.service';
+import { FormAction } from '../form-action';
 import { Organization, OrganizationService } from '../organization.service';
 
 @Component({
   selector: 'app-organization-details',
   standalone: true,
-  imports: [NgIf, FormsModule, AsyncPipe, NgFor, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe],
   templateUrl: './organization-details.component.html',
   styleUrl: './organization-details.component.css'
 })
 export class OrganizationDetailsComponent implements OnInit {
-  org: Organization = {
-    id: undefined as (number | undefined),
-    name: '',
-    createdAt: new Date(),
-    updatedAt: undefined as (Date | undefined),
-    persons: [] as Person[]
-  };
+  org: Organization = { name: '', createdAt: new Date(), persons: [] };
+  isNew = false;
+  loadFailed = false;
+  readonly action = new FormAction();
 
-  isNew: boolean = false;
-
-  constructor(private route: ActivatedRoute, private personService: PersonService, private organizationService: OrganizationService, private router: Router) {
-  }
+  constructor(
+    private readonly route: ActivatedRoute,
+    private readonly organizationService: OrganizationService,
+    private readonly router: Router,
+  ) {}
 
   ngOnInit(): void {
-    const routeParams = this.route.snapshot.paramMap;
-    const orgIdParam = routeParams.get('orgId');
+    const id = this.route.snapshot.paramMap.get('orgId');
+    this.isNew = id === 'new';
+    if (this.isNew) return;
 
-    if (orgIdParam === 'new') {
-      this.isNew = true
-    } else if (typeof orgIdParam === 'string') {
-      const orgId = parseInt(orgIdParam)
-      this.organizationService.fetchById(orgId).then(org => {
-        this.org = org
-        this.isNew = false
-      })
-
+    if (!id || !/^\d+$/.test(id)) {
+      this.loadFailed = true;
+      return;
     }
+    this.organizationService.fetchById(Number(id))
+      .then(org => this.org = org)
+      .catch(() => this.loadFailed = true);
   }
 
   saveOrg() {
-    this.organizationService.save({
-      ...this.org
-    }).then(o => {
-      this.org = o
+    return this.action.run('Unable to save the organization.', async () => {
+      this.org = await this.organizationService.save({ ...this.org });
       if (this.isNew) {
-        this.router.navigate(["organizations", o.id])
+        this.isNew = false;
+        await this.router.navigate(['organizations', this.org.id]);
       }
-    })
+    });
   }
 
   deleteOrg() {
-    if (this.org.id === undefined) return
-    this.organizationService.deleteById(this.org.id).then(() => {
-      this.router.navigate([""])
-    })
+    const id = this.org.id;
+    if (id === undefined) return;
+    return this.action.run('Unable to delete the organization.', async () => {
+      await this.organizationService.deleteById(id);
+      await this.router.navigate(['']);
+    });
   }
 }
