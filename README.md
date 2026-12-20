@@ -4,15 +4,17 @@
 
 # MicroCRM · Orion
 
-MicroCRM permet de retrouver les membres d’une organisation, de créer une fiche et de vérifier une modification après rechargement. Ce dépôt du projet P7 regroupe le [client Angular 17](front/package.json), l’[API Spring Boot 4.2](back/build.gradle) et leur chaîne de livraison.
+MicroCRM permet aux équipes d’Orion de retrouver les membres d’une organisation, de créer une fiche et de la modifier. Le dépôt réunit le [client Angular 21.2.28](front/package.json), l’[API Spring Boot 4.2.0](back/build.gradle) et leur chaîne de livraison.
 
-[Exécutions CI](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/workflows/ci.yml) · [Versions](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/releases) · [Guide CI/CD](.github/README.md) · [Sauvegarde et reprise](SAUVEGARDE.md)
+**[Explorer les diagrammes Archify](https://yann-erwann.github.io/P7-integration-deploiement-continu-full-stack/)** · [Exécutions CI](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/workflows/ci.yml) · [Versions](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/releases) · [Guide CI/CD](.github/README.md) · [Sauvegarde et reprise](SAUVEGARDE.md)
+
+Pour essayer le projet, [construire les images depuis les sources](#essayer-lapplication-avec-docker-compose) ou [démarrer une version publiée](#contrôler-et-démarrer-une-livraison-sans-reconstruire). Pour travailler sur le code, [lancer les tests et les deux serveurs](#développer-et-tester-sans-docker).
 
 ## Essayer l’application avec Docker Compose
 
-Depuis la racine, sur un poste de test avec Docker et Compose, réserver les ports 4200 et 8080. Vérifier que le projet Compose `microcrm` est disponible. La construction locale utilise les sources du dépôt.
+Depuis la racine du dépôt, vérifier que les ports **4200** et **8080** sont libres. Exécuter `docker compose -f docker-compose.yml ps --all` pour repérer une éventuelle instance `microcrm` avant de lancer la construction.
 
-La recette sur Debian 13 utilise Docker Engine 29.9.1 et le module Compose 5.6.0. Docker Desktop, cité dans les prérequis, n’est pas installé sur ce poste. Les commandes ci-dessous construisent et lancent MicroCRM. Pour vérifier le code avant un lancement local, exécuter les tests de la section suivante sur une copie.
+La recette sur Debian 13 utilise Docker Engine 29.9.1 et Compose 5.6.0. Les étapes de construction du [Dockerfile](Dockerfile) fournissent les outils de compilation. Docker suffit pour ce lancement, sans fichier `.env`.
 
 ```bash
 docker compose -f docker-compose.yml config --quiet
@@ -20,33 +22,53 @@ docker compose -f docker-compose.yml up --build -d --wait
 docker compose -f docker-compose.yml ps
 ```
 
-Ouvrir [MicroCRM](http://localhost:4200). Caddy sert le site en HTTP sur le port interne 80. Le navigateur interroge directement [Spring Boot](http://localhost:8080/persons) sur le même poste. Ouvrir une organisation, retrouver un membre, créer une personne fictive, la modifier puis actualiser la page.
+Les services `back` et `front` doivent afficher `healthy`. Le [fichier Compose](docker-compose.yml) attend une réponse de `/persons` avant de lancer Caddy.
+
+1. Sur le même poste, ouvrir [MicroCRM](http://localhost:4200) et vérifier que [l’API](http://localhost:8080/persons) renvoie la liste des personnes.
+2. Ouvrir **Orion Incorporated** et retrouver **John Doe** parmi ses membres.
+3. Créer une personne fictive, cliquer sur **Save**, modifier son prénom et enregistrer à nouveau. Actualiser la page et vérifier que le nouveau prénom est conservé.
+
+Les deux ports sont liés à `127.0.0.1`. Caddy sert le site sur son port interne 80. Le navigateur appelle directement l’API à [l’adresse définie dans le client](front/src/app/config.ts), `http://localhost:8080`. Sur un autre poste, `localhost` désigne la machine du navigateur.
 
 **Les données sont en mémoire.** Arrêter l’API entraîne la perte des saisies. Le [plan de reprise](SAUVEGARDE.md) décrit une variante persistante isolée. Quand les données de démonstration peuvent être abandonnées, arrêter cette instance avec `docker compose -f docker-compose.yml down`.
 
 ## Développer et tester sans Docker
 
-Utiliser Java 21, Node.js 20.20.2, npm 10 et Chromium ou Chrome. Le wrapper Gradle 8.14.8 compile les sources de niveau Java 17. La mission cite Maven. L’API fournie contient [build.gradle](back/build.gradle) et le wrapper Gradle, sans `pom.xml`. Maven Central est le dépôt de dépendances de Gradle. Les commandes Linux suivantes supposent que les versions sont disponibles dans `mise`. Depuis la racine, extraire une copie du commit courant.
+Utiliser deux terminaux Linux, Git, `tar`, `mise`, un JDK 21, Node.js 22.23.5 avec npm 10.9.9 et Chromium ou Chrome. Les ports sont les mêmes que sous Compose. Les exemples supposent que les versions Java et Node.js sont installées dans `mise`.
+
+**Terminal 1 · API.** Depuis la racine, extraire une copie du dernier commit. Les modifications locales en cours ne figurent pas dans cette copie. Copier la commande `cd` affichée pour le second terminal.
 
 ```bash
 recette="$(mktemp -d)"
 git archive HEAD | tar -x -C "$recette"
-printf '%s\n' "$recette"
+printf 'cd "%s/front"\n' "$recette"
 cd "$recette/back"
-mise exec java@21 -- sh gradlew test && mise exec java@21 -- sh gradlew bootJar
-mise exec java@21 -- java -jar build/libs/microcrm-0.0.1-SNAPSHOT.jar
+mise exec java@21 -- sh gradlew test bootJar &&
+  mise exec java@21 -- java -jar build/libs/microcrm-0.0.1-SNAPSHOT.jar
 ```
 
-Dans un deuxième terminal, reprendre le chemin affiché et se placer dans le sous-dossier `front` de la copie. Si Chrome est utilisé, définir `CHROME_BIN` avec le chemin de son exécutable. Sous Debian, `npm test` détecte Chromium.
+**Terminal 2 · Client.** Exécuter la commande `cd` affichée dans le premier terminal. Le [verrou npm](front/package-lock.json) fixe Angular CLI 21.2.34. Sous Debian, `npm test` détecte Chromium et exécute Jasmine une fois en mode headless. Pour Chrome, définir `CHROME_BIN` avec le chemin de son exécutable.
 
 ```bash
-mise exec node@20.20.2 -- npm ci --ignore-scripts
-mise exec node@20.20.2 -- npm test
-mise exec node@20.20.2 -- npm run build
-mise exec node@20.20.2 -- npm start
+mise exec node@22.23.5 -- npm ci --ignore-scripts &&
+  mise exec node@22.23.5 -- npm test &&
+  mise exec node@22.23.5 -- npm run build &&
+  mise exec node@22.23.5 -- npm start
 ```
 
-Retrouver les [commandes de couverture et de recette navigateur](.github/README.md) pour reproduire les contrôles de GitHub Actions. Les deux cibles Docker `front` et `back` sont celles de Compose. La cible historique `standalone` reste disponible dans le [Dockerfile](Dockerfile).
+Ouvrir [le client en développement](http://localhost:4200). Arrêter chaque serveur avec `Ctrl+C`. Le guide CI/CD détaille la [génération des rapports de couverture](.github/README.md#rejouer-depuis-la-racine-du-dépôt) et les [tests Playwright sous Compose](.github/README.md#démarrer-en-local).
+
+## Choix techniques
+
+| Choix | Pourquoi dans MicroCRM |
+| --- | --- |
+| [Gradle Wrapper](back/gradle/wrapper/gradle-wrapper.properties) et `npm ci` | L’API fournit un build Gradle. Le wrapper fixe Gradle 8.14.8 et vérifie sa distribution. Le client réinstalle les versions du verrou npm en local et en CI. |
+| [Docker multi-stage](Dockerfile) et Compose | Node.js construit Angular et le JDK 21 compile les sources Java de niveau 17. Pour limiter les outils embarqués, les cibles `front` et `back` livrent le site avec Caddy et le JAR avec un JRE 21. Compose contrôle la disponibilité de chaque service séparément. |
+| [Caddy](misc/docker/Caddyfile) | Le rechargement d’une fiche Angular doit retrouver `index.html`. Un fichier JavaScript, CSS ou PNG manquant doit conserver son statut HTTP 404. |
+| [GitHub Actions](.github/workflows/ci.yml) et [Playwright](tests/browser/microcrm.spec.ts) | Pour détecter les régressions avant de construire les images, la CI teste le client et l’API en parallèle. Playwright vérifie ensuite que l’API enregistre la saisie et que le client la restitue après rechargement. |
+| SonarQube Cloud et Trivy | SonarQube analyse le code Java et TypeScript et importe les couvertures. Trivy complète ce contrôle en examinant les deux images et les dépendances npm, outils de développement inclus. |
+| GitHub Container Registry (GHCR) | Publier les images déjà testées puis vérifier leurs empreintes permet de relancer exactement la même paire sans reconstruire. |
+| [semantic-release et SemVer](.github/README.md#version-et-compatibilité) | Les commits déterminent le numéro de version selon leur effet sur le contrat de l’API. Une candidate permet de tester les archives avant la publication stable. |
 
 ## Retrouver la bonne livraison
 
