@@ -131,12 +131,13 @@ jobs:
         run: |
           previous=$(git describe --tags --always --abbrev=0 --match 'v[0-9]*' --exclude="$EXCLUDE")
           [[ "$previous" == v* ]] || exit 0
-          # La première stable a été publiée avant l'ajout du fichier.
-          if [[ "$previous" == v1.0.0 ]]; then
-            gh release view "$previous" --json body --jq .body > dist/CHANGELOG.md
-          else
-            gh release download "$previous" --pattern CHANGELOG.md --dir dist
+          # Un tag Git peut subsister sans publication stable sur GitHub.
+          if [[ "$previous" != *-rc.* ]]; then
+            stable_count=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq 'length')
+            [[ "$stable_count" == 0 ]] && exit 0
+            [[ "$stable_count" == 1 ]] || exit 1
           fi
+          gh release download "$previous" --pattern CHANGELOG.md --dir dist
           grep -q '[^[:space:]]' dist/CHANGELOG.md
 
       - name: Calculer la version, créer le tag et publier la release GitHub

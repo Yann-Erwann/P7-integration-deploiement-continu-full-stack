@@ -176,9 +176,9 @@ En cas de refus, la préversion et les images GHCR restent disponibles pour la r
 
 ### Journal des changements
 
-Dans **GitHub Releases → Assets**, télécharger `CHANGELOG.md` pour retrouver les changements de la version et des versions précédentes. Les publications jusqu’à [v1.0.0](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/releases/tag/v1.0.0) conservent leurs notes d’origine. Le workflow utilise les notes de cette première stable pour initialiser le journal.
+Dans **GitHub Releases → Assets**, télécharger `CHANGELOG.md` pour lire les changements cumulés depuis le début du journal courant. Les tags Git servent au calcul de version même lorsque GitHub ne propose plus la publication correspondante.
 
-Sur `rc`, le workflow reprend le journal du dernier tag accessible, y compris les candidates. Sur `main`, il repart de la dernière stable pour présenter une seule fois les changements regroupés pendant la recette. Si le journal attendu est absent ou vide, la publication s’arrête avant la création du nouveau tag.
+Sur `rc`, le workflow reprend le journal du dernier tag accessible, y compris les candidates. Sur `main`, il repart de la dernière stable pour présenter une seule fois les changements regroupés pendant la recette. Si le tag précédent est stable et que GitHub confirme l’absence de toute publication stable, le plugin initialise un nouveau journal. Une erreur de l’API, une réponse inattendue ou un journal attendu absent ou vide bloque la publication avant la création du tag.
 
 Le [plugin officiel de changelog](https://github.com/semantic-release/changelog) ajoute les nouvelles notes en tête de `dist/CHANGELOG.md`. Le [plugin GitHub](https://github.com/semantic-release/github) joint le fichier à la release. Cette méthode préserve le commit testé et évite une écriture automatique sur les [branches protégées](https://semantic-release.org/support/faq/). Après publication, le workflow télécharge le journal et compare son contenu octet par octet avec `cmp`. Le contrôle par `SHA256SUMS` couvre le JAR, le ZIP et, sur la stable, `images.env`.
 
