@@ -124,6 +124,14 @@ Le contrôle des trois sommes SHA-256 doit réussir avant le téléchargement de
 3. **Contrôler la promotion.** Après la CI de `main` et la livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) vérifie que l’arbre Git correspond à la candidate publiée. Les [seuils de promotion](.github/README.md#contrôles-supplémentaires-avant-le-tag-stable) exigent zéro vulnérabilité Trivy, toutes gravités confondues. Sur tout le code, SonarQube doit indiquer zéro vulnérabilité, problème de sécurité, bug ou anomalie critique ou bloquante et 100 % des points sensibles revus. Une preuve absente bloque la promotion.
 4. **Vérifier la stable.** Le workflow contrôle le [tag protégé](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) `vX.Y.Z`, le journal et les empreintes des fichiers publiés depuis `main`, dont `images.env`. Voir le [diagramme de promotion](https://yann-erwann.github.io/P7-integration-deploiement-continu-full-stack/#release) et la [procédure de publication](.github/README.md#release-github-sur-tag).
 
+## Suivi des requêtes et des livraisons
+
+La [collecte ELK](adr/0002-collecte-elk.md) fonctionne hors CI, dans un environnement de recette dédié. Logstash lit en continu les accès de Caddy et de Tomcat, écarte les sondes et envoie les événements par HTTPS à Elasticsearch. Kibana permet de comparer le trafic du site et de l’API, les erreurs HTTP et les temps de réponse pendant un test. Le lancement Compose standard démarre uniquement le client et l’API.
+
+Lors de la recette du 21 décembre 2026 sur `v1.1.1`, Kibana a regroupé **46 accès** pour une même exécution, dont 18 au site et 28 à l’API. Les deux créations et les deux modifications ont réussi. Sur les 28 appels API, 27 ont duré au plus 46 ms dans Tomcat. Les [diagrammes d’infrastructure](https://yann-erwann.github.io/P7-integration-deploiement-continu-full-stack/#infrastructure) et de [collecte continue](https://yann-erwann.github.io/P7-integration-deploiement-continu-full-stack/#collecte) montrent le trajet des journaux.
+
+GitHub Actions mesure le temps de construction, la durée des tests et le délai jusqu’à GHCR. Pour calculer les quatre métriques **DORA** en production, il faut aussi dater les mises en service, les incidents et les rétablissements. Ces événements permettent de mesurer le délai entre commit et déploiement, la fréquence des déploiements, le taux d’échec des changements et le temps moyen de rétablissement.
+
 ## Aperçu
 
 ![Page d’accueil](./misc/screenshots/screenshot_1.png)
