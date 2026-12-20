@@ -1,25 +1,30 @@
-<form name="org" #orgForm="ngForm">
-  <div>
+@if (loadFailed) {
+  <p class="notification is-danger" role="alert">Unable to load the organization.</p>
+} @else if (isNew || org.id !== undefined) {
+  <form name="org" #orgForm="ngForm" (ngSubmit)="orgForm.valid && saveOrg()">
+    @if (action.error) {
+      <p class="notification is-danger" role="alert">{{ action.error }}</p>
+    }
     <div class="level">
       <div class="level-left">
         <h2 class="title level-item is-size-2">
-          <span *ngIf="isNew">New organization</span>
-          <span *ngIf="!isNew">Organization "{{ org.name }}"</span>
+          @if (isNew) { New organization } @else { Organization "{{ org.name }}" }
         </h2>
       </div>
       <div class="level-right">
         <div class="buttons">
           <button
-            (click)="saveOrg()"
+            type="submit"
             class="button is-primary is-medium level-item"
-            [disabled]="!orgForm.valid"
+            [disabled]="action.pending || !orgForm.valid"
           >
             Save
           </button>
           <button
+            type="button"
             (click)="deleteOrg()"
             class="button is-danger is-medium level-item"
-            [disabled]="!org.id"
+            [disabled]="action.pending || org.id === undefined"
           >
             Delete
           </button>
@@ -29,12 +34,12 @@
     <div class="columns">
       <div class="column">
         <div class="field">
-          <label class="label">Name *</label>
+          <label class="label" for="org-name">Name *</label>
           <div class="control">
             <input
-              class="input {{
-                name.invalid && (name.dirty || name.touched) ? 'is-danger' : ''
-              }}"
+              id="org-name"
+              class="input"
+              [class.is-danger]="name.invalid && (name.dirty || name.touched)"
               required
               type="text"
               placeholder="Orion Inc."
@@ -43,12 +48,9 @@
               #name="ngModel"
             />
           </div>
-          <p
-            *ngIf="name.invalid && (name.dirty || name.touched)"
-            class="help is-danger"
-          >
-            <span *ngIf="name.errors?.['required']">Name is required.</span>
-          </p>
+          @if (name.hasError('required') && (name.dirty || name.touched)) {
+            <p class="help is-danger">Name is required.</p>
+          }
         </div>
         <h3 class="title is-size-3 mt-5">Persons</h3>
         <div class="table-container">
@@ -61,23 +63,19 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let person of org.persons">
-                <td>
-                  <a [routerLink]="['/persons', person.id]"
-                    >{{ person.firstName }} {{ person.lastName }}</a
-                  >
-                </td>
-                <td>
-                  {{ person.email }}
-                </td>
-                <td>
-                  {{ person.updatedAt | date }}
-                </td>
-              </tr>
+              @for (person of org.persons; track person.id) {
+                <tr>
+                  <td>
+                    <a [routerLink]="['/persons', person.id]">{{ person.firstName }} {{ person.lastName }}</a>
+                  </td>
+                  <td>{{ person.email }}</td>
+                  <td>{{ person.updatedAt | date }}</td>
+                </tr>
+              }
             </tbody>
           </table>
         </div>
       </div>
     </div>
-  </div>
-</form>
+  </form>
+}

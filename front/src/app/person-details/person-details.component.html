@@ -1,27 +1,30 @@
-<form name="person" #personForm="ngForm">
-  <div>
+@if (loadFailed) {
+  <p class="notification is-danger" role="alert">Unable to load the person.</p>
+} @else if (isNew || person.id !== undefined) {
+  <form name="person" #personForm="ngForm" (ngSubmit)="personForm.valid && savePerson()">
+    @if (action.error) {
+      <p class="notification is-danger" role="alert">{{ action.error }}</p>
+    }
     <div class="level">
       <div class="level-left">
         <h2 class="title level-item is-size-2">
-          <span *ngIf="isNew">New person</span>
-          <span *ngIf="!isNew"
-            >Person "{{ person.firstName }} {{ person.lastName }}"</span
-          >
+          @if (isNew) { New person } @else { Person "{{ person.firstName }} {{ person.lastName }}" }
         </h2>
       </div>
       <div class="level-right">
         <div class="buttons">
           <button
-            (click)="savePerson()"
+            type="submit"
             class="button is-primary is-medium level-item"
-            [disabled]="!personForm.valid"
+            [disabled]="action.pending || !personForm.valid"
           >
             Save
           </button>
           <button
+            type="button"
             (click)="deletePerson()"
             class="button is-danger is-medium level-item"
-            [disabled]="!person.id"
+            [disabled]="action.pending || person.id === undefined"
           >
             Delete
           </button>
@@ -31,14 +34,12 @@
     <div class="columns">
       <div class="column">
         <div class="field">
-          <label class="label">First name *</label>
+          <label class="label" for="first-name">First name *</label>
           <div class="control">
             <input
-              class="input {{
-                firstName.invalid && (firstName.dirty || firstName.touched)
-                  ? 'is-danger'
-                  : ''
-              }}"
+              id="first-name"
+              class="input"
+              [class.is-danger]="firstName.invalid && (firstName.dirty || firstName.touched)"
               required
               type="text"
               placeholder="John"
@@ -47,24 +48,17 @@
               #firstName="ngModel"
             />
           </div>
-          <p
-            *ngIf="firstName.invalid && (firstName.dirty || firstName.touched)"
-            class="help is-danger"
-          >
-            <span *ngIf="firstName.errors?.['required']"
-              >First name is required.</span
-            >
-          </p>
+          @if (firstName.hasError('required') && (firstName.dirty || firstName.touched)) {
+            <p class="help is-danger">First name is required.</p>
+          }
         </div>
         <div class="field">
-          <label class="label">Last name *</label>
+          <label class="label" for="last-name">Last name *</label>
           <div class="control">
             <input
-              class="input {{
-                lastName.invalid && (lastName.dirty || lastName.touched)
-                  ? 'is-danger'
-                  : ''
-              }}"
+              id="last-name"
+              class="input"
+              [class.is-danger]="lastName.invalid && (lastName.dirty || lastName.touched)"
               required
               type="text"
               placeholder="Doe"
@@ -73,49 +67,35 @@
               #lastName="ngModel"
             />
           </div>
-          <p
-            *ngIf="lastName.invalid && (lastName.dirty || lastName.touched)"
-            class="help is-danger"
-          >
-            <span *ngIf="lastName.errors?.['required']"
-              >Last name is required.</span
-            >
-          </p>
+          @if (lastName.hasError('required') && (lastName.dirty || lastName.touched)) {
+            <p class="help is-danger">Last name is required.</p>
+          }
         </div>
         <div class="field">
-          <label class="label">Email</label>
+          <label class="label" for="email">Email</label>
           <div class="control">
             <input
-              class="input {{
-                email.invalid && (email.dirty || email.touched)
-                  ? 'is-danger'
-                  : ''
-              }}"
+              id="email"
+              class="input"
+              [class.is-danger]="email.invalid && (email.dirty || email.touched)"
               type="email"
-              placeholder="jdoe@gmail.com"
+              placeholder="jdoe@example.com"
               [(ngModel)]="person.email"
               name="email"
               #email="ngModel"
             />
           </div>
-          <p
-            *ngIf="email.invalid && (email.dirty || email.touched)"
-            class="help is-danger"
-          >
-            <span *ngIf="email.errors?.['email']"
-              >Email must be a valid email address.</span
-            >
-          </p>
+          @if (email.hasError('email') && (email.dirty || email.touched)) {
+            <p class="help is-danger">Email must be a valid email address.</p>
+          }
         </div>
         <div class="field">
-          <label class="label">Phone</label>
+          <label class="label" for="phone">Phone</label>
           <div class="control">
             <input
-              class="input {{
-                phone.invalid && (phone.dirty || phone.touched)
-                  ? 'is-danger'
-                  : ''
-              }}"
+              id="phone"
+              class="input"
+              [class.is-danger]="phone.invalid && (phone.dirty || phone.touched)"
               [(ngModel)]="person.phone"
               name="phone"
               #phone="ngModel"
@@ -123,24 +103,19 @@
               placeholder="+1 (988) 112-8197"
             />
           </div>
-          <p
-            *ngIf="phone.invalid && (phone.dirty || phone.touched)"
-            class="help is-danger"
-          >
-            <span *ngIf="phone.errors?.['tel']"
-              >Phone must be a valid phone number.</span
-            >
-          </p>
+          @if (phone.hasError('tel') && (phone.dirty || phone.touched)) {
+            <p class="help is-danger">Phone must be a valid phone number.</p>
+          }
         </div>
       </div>
       <div class="column">
         <div class="field">
-          <label class="label">Bio</label>
+          <label class="label" for="bio">Bio</label>
           <div class="control">
             <textarea
-              class="textarea {{
-                bio.invalid && (bio.dirty || bio.touched) ? 'is-danger' : ''
-              }}"
+              id="bio"
+              class="textarea"
+              [class.is-danger]="bio.invalid && (bio.dirty || bio.touched)"
               [(ngModel)]="person.bio"
               name="bio"
               #bio="ngModel"
@@ -152,52 +127,67 @@
     <div class="columns">
       <div class="column is-6">
         <h3 class="title is-size-3">Organizations</h3>
+        @if (organizationsUnavailable) {
+          <p class="notification is-danger" role="alert">Unable to load organizations.</p>
+        }
         <div class="field has-addons">
           <div class="control is-expanded">
             <div class="select is-large is-fullwidth">
+              <label class="is-sr-only" for="organization">Organization to add</label>
               <select
+                id="organization"
                 [(ngModel)]="selectedOrganization"
                 [ngModelOptions]="{ standalone: true }"
+                [disabled]="action.pending || isNew || organizationsUnavailable"
               >
                 <option [ngValue]="null">Add organization</option>
-                <option [ngValue]="org" *ngFor="let org of organizations">
-                  {{ org.name }}
-                </option>
+                @for (org of organizations; track org.id) {
+                  <option [ngValue]="org">{{ org.name }}</option>
+                }
               </select>
             </div>
           </div>
           <p class="control">
-            <button class="button is-primary is-large">
-              <span
-                class="has-text-weight-bold"
-                (click)="addSelectedOrganization()"
-                >+</span
-              >
+            <button
+              type="button"
+              class="button is-primary is-large"
+              aria-label="Add organization"
+              [disabled]="action.pending || isNew || !selectedOrganization"
+              (click)="addSelectedOrganization()"
+            >
+              <span class="has-text-weight-bold">+</span>
             </button>
           </p>
         </div>
         <table class="table is-fullwidth">
-          <tbody>
-            <tr *ngFor="let org of organizations">
-              <td>
-                <a
-                  class="is-size-4"
-                  [routerLink]="['/organizations', org.id]"
-                  >{{ org.name }}</a
-                >
-              </td>
-              <td>
-                <button
-                  class="button is-danger ml-5 is-pulled-right"
-                  (click)="removeOrganization(org)"
-                >
-                  <span class="has-text-weight-bold">X</span>
-                </button>
-              </td>
+          <thead class="is-sr-only">
+            <tr>
+              <th scope="col">Organization</th>
+              <th scope="col">Actions</th>
             </tr>
+          </thead>
+          <tbody>
+            @for (org of person.organizations; track org.id) {
+              <tr>
+                <td>
+                  <a class="is-size-4" [routerLink]="['/organizations', org.id]">{{ org.name }}</a>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="button is-danger ml-5 is-pulled-right"
+                    [attr.aria-label]="'Remove ' + org.name"
+                    [disabled]="action.pending"
+                    (click)="removeOrganization(org)"
+                  >
+                    <span class="has-text-weight-bold">X</span>
+                  </button>
+                </td>
+              </tr>
+            }
           </tbody>
         </table>
       </div>
     </div>
-  </div>
-</form>
+  </form>
+}

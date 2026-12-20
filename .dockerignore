@@ -8,6 +8,7 @@
 !front/src/**
 !back/
 !back/build.gradle
+!back/gradle.lockfile
 !back/settings.gradle
 !back/gradlew
 !back/gradle/
@@ -17,6 +18,9 @@
 !back/src/**
 !misc/
 !misc/docker/
+!misc/docker/caddy/
+!misc/docker/caddy/go.mod
+!misc/docker/caddy/go.sum
 !misc/docker/Caddyfile
 !misc/docker/supervisor.ini
 **/.env*
