@@ -1,25 +1,32 @@
 # MicroCRM · Intégration continue
 
-Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Actions. Le [plan de validation et de livraison](../adr/0001-livraison-microcrm.md) fixe le rôle des contrôles. Chaque job affiche le SHA dans son journal. Pour une pull request, vérifier la révision de fusion testée.
+Le [workflow CI](workflows/ci.yml) teste la révision récupérée par GitHub Actions. Le [plan de validation et de livraison](../adr/0001-livraison-microcrm.md) fixe le rôle des contrôles. Pour une pull request, vérifier la révision de fusion testée. [Voir le diagramme CI dans Archify](https://yann-erwann.github.io/P7-integration-deploiement-continu-full-stack/#cicd).
 
 ## Exécuter les contrôles
 
 - Chaque push de branche et chaque ouverture, mise à jour ou réouverture de PR lance les tests, quelle que soit la cible. La planification du lundi à 06 h UTC et le bouton **Run workflow** restent disponibles.
 - Dans **Actions → MicroCRM CI**, ouvrir l’exécution du commit et les étapes **Angular** et **Spring Boot**. Les deux jobs sont indépendants. Relancer les jobs en erreur après diagnostic. Conserver les liens vers l’exécution et son résumé.
-- Les rapports restent disponibles 30 jours sous **Artifacts**, même après un échec si les outils ont pu les produire. Les fichiers de livraison sont créés uniquement après réussite des tests du composant.
+- Les rapports de tests restent disponibles 30 jours sous **Artifacts**, même après un échec si les outils ont pu les produire. Les deux suites doivent réussir avant la construction des images.
 
 | Job | Commandes depuis une copie | Trace |
 | --- | --- | --- |
-| Angular | Depuis `front/`, `npm ci` applique le verrou et `npm test` lance Jasmine une fois sous Chrome. | `reports-front` contient les cas Jasmine en XML JUnit, le HTML et LCOV. |
+| Angular | Depuis `front/`, `npm ci --ignore-scripts` applique le verrou et `npm test` lance Jasmine une fois sous Chrome. | `reports-front` contient les cas Jasmine en XML JUnit, le HTML et LCOV. |
 | Spring Boot | Depuis `back/`, le wrapper Gradle 8.14.8 exécute `test` avec l’agent JaCoCo. La CLI génère les rapports. | `reports-back` contient les rapports JUnit, JaCoCo et les classes. |
 | Recette Compose | Le Dockerfile exécute `npm run build` et `sh gradlew --no-daemon bootJar`. Playwright contrôle le CRM, Trivy analyse les images et le verrou. | `application` contient `microcrm-back.jar` et `microcrm-front.zip` issus des conteneurs testés. Les rapports Trivy sont dans `security`. |
 | SonarQube Cloud | Sur `main` et les PR internes vers `main`, le scanner importe les classes et rapports des deux jobs. Les autres branches nécessitent [une offre compatible](#connecter-sonarqube-cloud). | Vérifier le SHA, les deux couvertures et le Quality Gate dans le projet Sonar. L’attente expire après 300 secondes. |
 
-La [recette initiale](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50033189855) a bloqué la livraison sur huit alertes critiques de Tomcat et une de Spring Web MVC. Spring Boot 4.2.0 fournit les versions corrigées de ces deux composants. Le [wrapper Gradle](../back/gradle/wrapper/gradle-wrapper.properties) vérifie la somme SHA-256 de la distribution. Le test de recherche par courriel utilise le module de test JPA de Spring Boot 4.
+**Résultats de [v1.1.1 sur `main`](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50625773961).** Le 20 décembre 2026, 21 tests Jasmine, 18 tests JUnit et 3 tests Playwright ont réussi. Les 18 cas Java couvrent le chargement du contexte Spring, la recherche par courriel et 16 cas de configuration CORS. Le [bilan de recette](../README.md#résultats-de-la-version-v111) relie ces résultats à la livraison.
 
 ### Rejouer depuis la racine du dépôt
 
-Le client nécessite Chrome ou Chromium. Le script npm fourni impose déjà un seul passage en mode headless. Le wrapper Gradle est lu avec `sh` car son bit exécutable est absent. Le Dockerfile actuel utilise un JDK 21, des sources Java 17 et le port 8080 pour l’API. Le guide serveur décrit le socle initial. Se référer au [build de l’API](../back/build.gradle) et au [wrapper](../back/gradle/wrapper/gradle-wrapper.properties) pour les versions en vigueur.
+Sur Linux, prévoir Git, `tar`, `curl`, `sha256sum`, `unzip`, Chrome ou Chromium et les versions de Java et Node.js ci-dessous dans `mise`. Les guides inclus dans les dossiers applicatifs décrivent le socle initial. Les manifestes et les workflows fixent les versions utilisées pour la recette.
+
+| Étape | Environnement et justification |
+| --- | --- |
+| Tests et construction Angular | Node.js 22.23.5 et npm 10.9.9 pour [Angular 21.2.28 et CLI 21.2.34](../front/package.json). Le [verrou du client](../front/package-lock.json) inclut `tar` 8.1.10, qui exige Node.js 22 au minimum. |
+| Tests et construction Java | JDK 21, [Spring Boot 4.2.0 et sources Java 17](../back/build.gradle). Le [wrapper Gradle 8.14.8](../back/gradle/wrapper/gradle-wrapper.properties) vérifie la distribution par SHA-256. Utiliser `sh gradlew` car le fichier n’est pas exécutable. |
+| Recette Playwright | Le job Compose utilise Node.js 20.20.2 pour les [tests navigateur](../tests/browser/package.json). Le [Dockerfile](../Dockerfile) construit le client dans sa propre image Node.js 22.23.5. |
+| Publication | [Le workflow de release](workflows/release.yml) réserve Node.js 26.15.0 aux dépendances de `semantic-release`. |
 
 Créer la copie temporaire depuis la racine et installer le rapporteur séparément. Karma est fourni par le client. Sur une machine avec Chrome, adapter `CHROME_BIN` au chemin du navigateur. Les installations npm en CI et dans le Dockerfile désactivent les scripts automatiques des dépendances. Les commandes de test et de build restent explicites.
 
@@ -27,29 +34,37 @@ Créer la copie temporaire depuis la racine et installer le rapporteur séparém
 recette="$(mktemp -d)"
 git archive HEAD | tar -x -C "$recette"
 cd "$recette"
-mise exec node@20.20.2 -- npm ci --prefix tests/angular --legacy-peer-deps --ignore-scripts
+mise exec node@22.23.5 -- npm ci --prefix tests/angular --legacy-peer-deps --ignore-scripts
 cd front
-mise exec node@20.20.2 -- npm ci --ignore-scripts
-CHROME_BIN=/usr/bin/chromium mise exec node@20.20.2 -- npm test -- --code-coverage --karma-config=../tests/angular/karma.conf.cjs
-mise exec node@20.20.2 -- npm run build
+mise exec node@22.23.5 -- npm ci --ignore-scripts
+CHROME_BIN=/usr/bin/chromium mise exec node@22.23.5 -- npm test -- --code-coverage --karma-config=../tests/angular/karma.conf.cjs
+mise exec node@22.23.5 -- npm run build
 ```
 
-Dans la même session, vérifier la distribution de [JaCoCo](https://www.jacoco.org/jacoco/trunk/doc/cli.html) avec [son empreinte](jacoco.sha256). L’agent est attaché aux tests pour les classes MicroCRM. La CLI lit les données d’exécution et les classes compilées.
+Dans la même session, vérifier la distribution de [JaCoCo](https://www.jacoco.org/jacoco/trunk/doc/cli.html) avec [son empreinte](jacoco.sha256). L’agent est attaché aux tests pour les classes MicroCRM. La CLI lit les données d’exécution et les classes compilées. Le bloc s’arrête si le téléchargement ou le contrôle d’intégrité échoue.
 
 ```bash
-cd "$recette"
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
-sha256sum --check .github/jacoco.sha256
-unzip -q jacoco-0.8.16.zip lib/jacocoagent.jar lib/jacococli.jar
-cd back
-JAVA_TOOL_OPTIONS="-javaagent:$recette/lib/jacocoagent.jar=destfile=$recette/jacoco.exec,includes=com.openclassroom.devops.orion.microcrm.*" mise exec java@21 -- sh gradlew --no-daemon test
-mise exec java@21 -- java -jar ../lib/jacococli.jar report ../jacoco.exec --classfiles build/classes/java/main --sourcefiles src/main/java --xml build/reports/jacoco.xml --html build/reports/jacoco-html
-mise exec java@21 -- sh gradlew --no-daemon bootJar
+(
+  set -eu
+  cd "${recette:?}"
+  curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 -O https://github.com/jacoco/jacoco/releases/download/v0.8.16/jacoco-0.8.16.zip
+  sha256sum --check .github/jacoco.sha256
+  unzip -q jacoco-0.8.16.zip lib/jacocoagent.jar lib/jacococli.jar
+  cd back
+  JAVA_TOOL_OPTIONS="-javaagent:$recette/lib/jacocoagent.jar=destfile=$recette/jacoco.exec,includes=com.openclassroom.devops.orion.microcrm.*" \
+    mise exec java@21 -- sh gradlew --no-daemon test
+  mise exec java@21 -- java -jar ../lib/jacococli.jar report ../jacoco.exec \
+    --classfiles build/classes/java/main --sourcefiles src/main/java \
+    --xml build/reports/jacoco.xml --html build/reports/jacoco-html
+  mise exec java@21 -- sh gradlew --no-daemon bootJar
+)
 ```
 
 La [configuration Karma de la CI](../tests/angular/karma.conf.cjs) réutilise celle du client et active les rapporteurs JUnit et LCOV. [JUnit Report Action](https://github.com/mikepenz/action-junit-report/blob/a16be3a69023e9bd7e748ede768b3282ea7b30ce/README.md) lit les deux suites au même format. Les [ancres YAML de GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases) partagent les étapes `read-tests` et `check-tests`. Chaque job déclare sa suite, le chemin du rapport et le nombre minimal de succès. Une erreur de lecture, des tests ignorés, moins de 8 succès Jasmine ou de 2 succès JUnit, ou une couverture sans lignes mesurées bloquent la suite.
 
-Le job Spring Boot exécute une seule fois les deux tests avec JaCoCo. La dépendance `needs: [front, back]` de la recette interdit le build des images en cas d’échec. La cible Docker `back-build` assemble donc uniquement le JAR. Lors d’un lancement local hors CI, exécuter les tests ci-dessus avant le build pour obtenir la même validation.
+Les seuils de 8 et 2 sont des minima configurés dans le workflow. Pour connaître le nombre de cas effectivement exécutés, consulter `front/test-results/jasmine.xml` et les fichiers `back/build/test-results/test/TEST-*.xml` dans la copie. Les rapports de couverture se trouvent dans `front/coverage/microcrm/lcov.info` et `back/build/reports/jacoco.xml`.
+
+Le job Spring Boot exécute toute la suite JUnit une seule fois avec JaCoCo. La dépendance `needs: [front, back]` interdit le build des images en cas d’échec. La cible Docker `back-build` assemble ensuite le JAR. En local, exécuter les tests ci-dessus avant le build pour obtenir la même validation.
 
 **Contrôle du calendrier.** Dans [l’historique des exécutions planifiées](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/workflows/ci.yml?query=event%3Aschedule), vérifier l’événement `schedule`, la révision de `main`, les rapports des tests et les résultats de Sonar et de Compose. Le job de publication doit être ignoré. Une exécution manuelle ne prouve pas le déclenchement du lundi.
 
@@ -94,7 +109,7 @@ Le [périmètre de couverture](https://docs.sonarsource.com/sonarqube-cloud/mana
 
 ### Choix des outils
 
-Les actions sont fixées à des SHA complets. Checkout récupère l’historique pour Sonar. Setup Node et Setup Java sélectionnent les versions indépendamment de l’image du runner. Le cache npm suit le verrou. Setup Gradle contrôle le wrapper et gère le cache des dépendances. Les actions d’artefacts relient les jobs sans partager de répertoire de travail. Node 20.20.2 assure la compatibilité avec Angular 17 du dépôt. Prévoir leur migration conjointe.
+Les actions sont fixées à des SHA complets. Checkout récupère l’historique pour Sonar. Setup Node et Setup Java sélectionnent les versions indépendamment de l’image du runner. Le cache npm suit le verrou. Setup Gradle contrôle le wrapper et gère le cache des dépendances. Les artefacts transmettent les résultats d’un job au suivant sans partager de répertoire de travail. La recette vérifie ainsi les images qui seront publiées dans GHCR.
 
 Références consultées le 17 décembre 2026 · [Compatibilité Angular](https://angular.dev/reference/versions) · [Gradle et JaCoCo](https://docs.gradle.org/8.14.8/userguide/jacoco_plugin.html) · [SonarQube Cloud et GitHub Actions](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/github-actions-for-sonarcloud/) · [Sécurité des workflows](https://docs.github.com/en/actions/reference/security/secure-use).
 
@@ -113,9 +128,23 @@ En cas d’envoi partiel, conserver la dernière paire vérifiée et identifier 
 
 ### Dépendances du client
 
+Sur la [révision `69f0f75`](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50618922534), les images avaient atteint GHCR mais 327 alertes Trivy ont bloqué la stable. Après correction, les rapports `front.json`, `back.json` et `npm.json` de [v1.1.1](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50625773961) ne signalaient aucune vulnérabilité connue au moment du contrôle.
+
+Pour réexaminer le verrou, utiliser Trivy 0.77.0 dans la copie de travail. Comme dans le job de recette, conserver toutes les gravités dans le rapport pour vérifier le critère de promotion de la stable.
+
+```bash
+cd "$recette"
+trivy fs --scanners vuln --include-dev-deps --ignorefile '' --format json -o npm.json front/package-lock.json
+trivy convert --severity CRITICAL --exit-code 1 npm.json
+```
+
+La seconde commande reproduit le blocage de la recette sur les alertes critiques. Examiner aussi toutes les gravités dans `npm.json` et les deux rapports d’images avant la promotion. Le résultat peut évoluer avec la base de vulnérabilités. À chaque mise à jour des [surcharges npm](../front/package.json), vérifier l’installation, les tests, le build et le démarrage du client.
+
+#### Historique des corrections du 17 décembre 2026
+
 Sur une copie du verrou avant et après correction, Trivy 0.77.0 avec la base du 17 décembre 2026 détectait 8 alertes critiques sur sept paquets, puis zéro. Les alertes élevées sont passées de 145 à 115. Avec npm 10.8.2, `npm audit` est passé de 101 à 82 alertes, dont 38 élevées, 36 modérées, 8 faibles et aucune critique. Les deux outils comptent différemment. Comparer les résultats au sein de chaque outil.
 
-| Paquet | Version verrouillée | Alertes critiques corrigées dans le rapport Trivy |
+| Paquet | Version à cette date | Alertes critiques corrigées dans le rapport Trivy |
 | --- | --- | --- |
 | cross-spawn | 7.1.2 | CVE-2026-137199 |
 | piscina | 4.9.4 | CVE-2026-102992 |
@@ -125,30 +154,34 @@ Sur une copie du verrou avant et après correction, Trivy 0.77.0 avec la base du
 | vite | 6.4.6 | CVE-2026-140097 |
 | websocket-driver | 0.8.3 | CVE-2026-140004 et CVE-2026-54466 |
 
-Reproduire sur la copie depuis sa racine avec `trivy fs --scanners vuln --include-dev-deps --severity HIGH,CRITICAL front/package-lock.json`. Les [surcharges npm](../front/package.json) ciblent les dépendances transitives de développement. La CLI et le DevKit 17.3.17 permettent de servir `/@vite/client` avec Vite 6. À la prochaine migration Angular et Node, réexaminer chaque surcharge, puis vérifier installation, arbres de dépendances, build, tests et démarrage du serveur de développement.
-
 ### Démarrer en local
 
-Depuis la racine avec Docker Compose, libérer les ports 4200 et 8080 ou employer une instance isolée. Aucun fichier d’environnement n’est nécessaire pour la construction locale.
+Dans la session utilisée pour les tests, revenir à la racine de la copie. Utiliser une instance isolée avec Docker Compose, le nom de projet `microcrm` disponible et les ports 4200 et 8080 libres. Aucun fichier d’environnement n’est nécessaire pour la construction locale.
 
 ```bash
+cd "$recette"
 docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up --build -d --wait
 docker compose -f docker-compose.yml ps
 ```
 
-Ouvrir [le tableau de bord](http://localhost:4200). Caddy sert le client en HTTP. [L’API](http://localhost:8080/persons) est contactée par le navigateur du même poste. HSQLDB fonctionne en mémoire. Un redémarrage de l’API peut perdre les ajouts de la session.
+Ouvrir [le tableau de bord](http://localhost:4200). Caddy sert le client en HTTP. Le navigateur du même poste interroge [l’API](http://localhost:8080/persons). HSQLDB fonctionne en mémoire. Un redémarrage de l’API efface les ajouts de la session.
 
-Pour rejouer le test uniquement sur une instance de recette isolée, aller dans `$recette/tests/browser` après extraction de la copie décrite plus haut. Exécuter `mise exec node@20.20.2 -- npm ci --ignore-scripts` puis `CHROME_BIN=/usr/bin/chromium mise exec node@20.20.2 -- npx --no-install playwright test --reporter=list`. Adapter `CLIENT_PORT` et `API_PORT` si la recette utilise des ports locaux dédiés.
+Rejouer les trois tests sur cette instance. Playwright crée et modifie une fiche fictive. Pour Chrome, adapter `CHROME_BIN` au chemin de l’exécutable.
+
+```bash
+cd "$recette/tests/browser"
+mise exec node@20.20.2 -- npm ci --ignore-scripts
+CHROME_BIN=/usr/bin/chromium mise exec node@20.20.2 -- npx --no-install playwright test --reporter=list
+```
+
+Attendre `3 passed`. Les deux parcours utilisent le navigateur, le troisième vérifie les réponses HTTP 404. Lorsque les saisies peuvent être abandonnées, arrêter cette instance avec `docker compose -f "$recette/docker-compose.yml" down`.
 
 ### Vérifier une livraison
 
-Suivre le [contrôle des trois sommes](../README.md#contrôler-et-démarrer-une-livraison-sans-reconstruire) de `application` et `delivery-N`. Vérifier les deux références dans `images.env` et retirer les variables d’image déjà exportées dans le terminal. Se connecter à GHCR si les paquets sont privés. Depuis le commit correspondant, sur un poste de recette isolé, adapter le chemin du fichier puis exécuter les commandes suivantes.
+La [livraison de v1.1.1](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/actions/runs/50625773961/job/156215097328) a abouti à la deuxième tentative après une erreur HTTP 429. Pour reproduire cette livraison, réunir `application` et `delivery-2` de cette exécution ou télécharger les fichiers de la [stable](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/releases/tag/v1.1.1). Se connecter à GHCR si les paquets sont privés.
 
-```bash
-docker compose --env-file ./images.env -f docker-compose.yml -f docker-compose.images.yml pull
-docker compose --env-file ./images.env -f docker-compose.yml -f docker-compose.images.yml up -d --no-build --wait
-```
+Depuis la révision correspondante, suivre la [procédure de contrôle et de démarrage](../README.md#contrôler-et-démarrer-une-livraison-sans-reconstruire). Elle vérifie les trois sommes SHA-256 et charge les références de `images.env` pour démarrer la paire par empreinte, sans reconstruction.
 
 Rejouer le parcours navigateur. Pour revenir à la version précédente, utiliser sa révision et son fichier d’empreintes sur une cible compatible. La restauration des images ne récupère pas les fiches perdues. Consigner séparément la publication au registre et toute mise en service effective.
 
