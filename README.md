@@ -57,7 +57,7 @@ Dans **Actions → MicroCRM CI**, choisir le **push réussi sur main** du SHA vo
 | Artefact | Ce qu’il contient | Conservation |
 | --- | --- | --- |
 | `reports-front`, `reports-back` | Tests Jasmine et JUnit, couvertures LCOV et JaCoCo, classes Java | 30 jours |
-| `security` | Rapports Trivy `front.json`, `back.json` et `npm.json` | 30 jours |
+| `security` | Rapports Trivy toutes gravités `front.json`, `back.json` et `npm.json` | 30 jours |
 | **`application`** | `microcrm-back.jar` et `microcrm-front.zip` extraits des conteneurs testés | 30 jours |
 | `tested-images-N` | Images et empreintes des fichiers, en transit entre la recette et la publication | 1 jour |
 | **`delivery-N`** | `images.env` avec les deux références GHCR par digest et `SHA256SUMS` couvrant les deux livrables et ce fichier | 30 jours |
@@ -81,8 +81,8 @@ Contrôler les trois lignes de succès SHA-256 et rejouer le parcours navigateur
 ## Passer d’une candidate à la stable
 
 - [La règle de main](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822134) impose une PR à jour, les discussions résolues et quatre contrôles GitHub Actions. Le travail en solo reste possible sans approbation obligatoire. Vérifier les résultats **Angular**, **Spring Boot**, **Recette Compose** et **SonarQube Cloud**. Pour une contribution externe, refaire l’analyse depuis une branche interne de confiance.
-- Un push sur `rc` lance les contrôles. Pour un changement publiable, `semantic-release` crée le tag `vX.Y.Z-rc.N` et la préversion GitHub avec le JAR, le ZIP Angular et `SHA256SUMS`. Vérifier ces fichiers puis tester le CRM.
-- Après recette, fusionner la PR `rc` vers `main` avec **Create a merge commit** pour garder l’historique. Après validation de la CI et livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) exige les mêmes sources que la candidate publiée. L’outil crée le tag stable `vX.Y.Z` et publie les fichiers testés sur `main`, avec `images.env`. Le workflow vérifie le tag et les empreintes. Les [tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) restent protégés. Voir la [procédure SemVer](.github/README.md#release-github-sur-tag).
+- Un push sur `rc` lance les contrôles. Pour un changement publiable, `semantic-release` crée le tag `vX.Y.Z-rc.N` et la préversion GitHub avec le JAR, le ZIP Angular, `SHA256SUMS` et `CHANGELOG.md`. Vérifier ces fichiers puis tester le CRM.
+- Après recette, fusionner la PR `rc` vers `main` avec **Create a merge commit** pour garder l’historique. Après validation de la CI et livraison GHCR, [MicroCRM Release](.github/workflows/release.yml) exige les mêmes sources que la candidate publiée. La [promotion vers une stable](.github/README.md#contrôles-supplémentaires-avant-le-tag-stable) exige zéro vulnérabilité Trivy toutes gravités, zéro vulnérabilité, problème de sécurité, bug ou anomalie critique ou bloquante SonarQube sur tout le code et 100 % des points sensibles revus. Une preuve absente bloque la promotion. Après ces contrôles, semantic-release peut créer le tag stable `vX.Y.Z` et publier les fichiers testés sur `main`, avec `images.env`. Le workflow vérifie le tag et les empreintes. Les [tags v*](https://github.com/Yann-Erwann/P7-integration-deploiement-continu-full-stack/rules/29822137) restent protégés. Voir la [procédure SemVer](.github/README.md#release-github-sur-tag).
 
 ## Aperçu
 

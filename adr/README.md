@@ -6,6 +6,7 @@ Orion veut livrer le client Angular et l’API Spring Boot d’un même CRM. Ce 
 | --- | --- | --- |
 | [0001 · Valider et livrer une révision de MicroCRM](0001-livraison-microcrm.md) | Retenue le 17 décembre 2026 | TEST-001, SEC-001, CI-001, CI-002, DOCKER-001, DOCKER-002, CD-001, REL-001 |
 | [0002 · Acheminer les mesures de recette vers Elasticsearch](0002-collecte-elk.md) | Actualisée le 19 décembre 2026 | OBS-001 |
+| [0003 · Refuser une stable présentant des vulnérabilités](0003-promotion-stable.md) | Retenue le 20 décembre 2026 | SEC-001, SEC-002, REL-001, REL-002 |
 
 ## Cadre donné par Maria
 

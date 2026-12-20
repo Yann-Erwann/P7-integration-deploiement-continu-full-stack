@@ -7,6 +7,10 @@ on:
         description: Tentative ayant publié les images sur main
         type: string
         default: ''
+      trivy-findings:
+        description: Nombre de vulnérabilités des trois rapports de la recette
+        type: string
+        required: true
 
 permissions:
   contents: write
@@ -85,9 +89,42 @@ jobs:
           CANDIDATE: ${{ steps.candidate.outputs.tag }}
         run: gh release view "$CANDIDATE" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)' | grep -Fx true
 
+      - name: Exiger zéro vulnérabilité Trivy avant la stable
+        if: steps.promotion.outcome == 'success'
+        id: trivy
+        env:
+          FINDINGS: ${{ inputs.trivy-findings }}
+        run: |
+          if [[ "$FINDINGS" != 0 ]]; then
+            echo "::error::Stable refusée. Consulter les trois rapports Trivy de l’artefact security."
+            exit 1
+          fi
+
+      - name: Vérifier la sécurité et la fiabilité SonarQube sur tout le code de main
+        if: steps.trivy.outcome == 'success'
+        id: sonar
+        env:
+          PROJECT: Yann-Erwann_P7-integration-deploiement-continu-full-stack
+          METRICS: vulnerabilities,software_quality_security_issues,bugs,blocker_violations,critical_violations,security_hotspots_reviewed
+        run: |
+          analysis=$(curl -fsSG --retry 2 --max-time 30 https://sonarcloud.io/api/project_analyses/search \
+            --data-urlencode "project=$PROJECT" --data-urlencode 'ps=1' |
+            jq -er '.analyses[0] | select(.revision == env.GITHUB_SHA) | .date | strings | select(length > 0)')
+          curl -fsSG --retry 2 --max-time 30 https://sonarcloud.io/api/measures/search_history \
+            --data-urlencode "component=$PROJECT" --data-urlencode "metrics=$METRICS" \
+            --data-urlencode "from=${analysis:0:10}" |
+            jq -e --arg date "$analysis" '
+              [.measures[] | .metric as $key | .history[] | select(.date == $date) | {key: $key, value: .value}]
+              | if (map(.key) | sort) != (env.METRICS | split(",") | sort)
+                then error("Mesures SonarQube absentes ou ambiguës pour cette révision") end
+              | from_entries
+              | if (.security_hotspots_reviewed | tonumber) == 100 and
+                   (del(.security_hotspots_reviewed) | all(.[]; . == "0"))
+                then . else error("Stable refusée par SonarQube. Mesures globales \(.)") end'
+
       - name: Reprendre le changelog de la branche
         id: history
-        if: github.ref_name == 'rc' || steps.promotion.outcome == 'success'
+        if: github.ref == 'refs/heads/rc' || (github.ref == 'refs/heads/main' && steps.sonar.outcome == 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           EXCLUDE: ${{ github.ref_name == 'main' && 'v*-*' || '' }}
