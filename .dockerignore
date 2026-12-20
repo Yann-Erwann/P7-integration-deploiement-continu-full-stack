@@ -8,6 +8,7 @@
 !front/src/**
 !back/
 !back/build.gradle
+!back/gradle.lockfile
 !back/settings.gradle
 !back/gradlew
 !back/gradle/
