@@ -18,6 +18,9 @@
 !back/src/**
 !misc/
 !misc/docker/
+!misc/docker/caddy/
+!misc/docker/caddy/go.mod
+!misc/docker/caddy/go.sum
 !misc/docker/Caddyfile
 !misc/docker/supervisor.ini
 **/.env*

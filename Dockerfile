@@ -14,15 +14,10 @@ RUN --mount=type=cache,target=/root/.gradle \
 # L'image Caddy 2.11.9 embarque encore go-jose v3. Smallstep 0.31 utilise v4.
 FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS caddy-build
 WORKDIR /src
+COPY misc/docker/caddy/go.mod misc/docker/caddy/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    go mod init microcrm.local/caddy && \
-    go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.9 \
-           github.com/smallstep/certificates@v0.31.0 go.step.sm/crypto@v0.96.1 \
-           github.com/klauspost/compress@v1.21.0 \
-           golang.org/x/net@v0.65.0 golang.org/x/crypto@v0.62.0 \
-           go.opentelemetry.io/otel/sdk@v1.48.0 go.opentelemetry.io/otel/sdk/log@v1.48.0 && \
-    go mod verify && \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /src/caddy github.com/caddyserver/caddy/v2/cmd/caddy
+    CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /src/caddy github.com/caddyserver/caddy/v2/cmd/caddy && \
+    go mod verify
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS front
 RUN apk --no-cache upgrade
